@@ -1,0 +1,36 @@
+name: Ingest
+
+on:
+  schedule:
+    - cron: "0 5 * * *" # 05:00 UTC — depois da publicação IBGE noturna
+  workflow_dispatch: {}
+
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Ingestao das fontes
+        id: ingest
+        run: |
+          set +e
+          npm run ingest -- --itens=100 2>&1 | tee ingest.log
+          code=${PIPESTATUS[0]}
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ge 2 ]; then exit "$code"; fi
+      - name: Publicar artefato do corpus
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-jsonl
+          path: data/raw/documentos.jsonl
+          retention-days: 14
+      - name: Aviso de corpus parcial
+        if: steps.ingest.outputs.exit == '2'
+        run: echo "::warning::Ingestao parcial — ao menos uma fonte falhou (ver ingest.log)"
