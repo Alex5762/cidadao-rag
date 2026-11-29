@@ -1,0 +1,23 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+
+# segredos e ambiente local
+.env
+.env*.local
+*.pem
+
+# next
+next-env.d.ts
+*.tsbuildinfo
+
+# dados locais de ingestao (corpus cruido)
+data/raw/
+data/cache/
+
+# misc
+.DS_Store
+npm-debug.log*
+.vercel
