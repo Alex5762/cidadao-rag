@@ -55,8 +55,9 @@ async function connect(url: string): Promise<pg.Client> {
   throw lastErr;
 }
 
-async function embedBatch(texts: string[]): Promise<number[][]> {
+async function embedBatch(texts: string[], deadline: number): Promise<number[][]> {
   for (let attempt = 0; attempt < 6; attempt++) {
+    if (Date.now() >= deadline) throw new Error("rate limit persistente (budget)");
     const res = await fetch(EMBED_URL, {
       method: "POST",
       headers: { "x-goog-api-key": API_KEY!, "Content-Type": "application/json" },
@@ -83,7 +84,7 @@ async function embedBatch(texts: string[]): Promise<number[][]> {
         } catch { /* sem corpo JSON */ }
       }
       console.warn(`  rate limit, aguardando ${Math.round(waitMs / 1000)}s (tentativa ${attempt + 1})...`);
-      await new Promise((r) => setTimeout(r, Math.min(waitMs, 120_000)));
+      await new Promise((r) => setTimeout(r, Math.min(waitMs, 120_000, Math.max(1000, deadline - Date.now()))));
       continue;
     }
     if (!res.ok) {
@@ -192,9 +193,9 @@ async function main() {
       const batch = pendentes.slice(i, i + EMBED_BATCH);
       let vectors: number[][];
       try {
-        vectors = await embedBatch(batch.map((b) => b.texto));
+        vectors = await embedBatch(batch.map((b) => b.texto), deadline);
       } catch (err) {
-        if ((err as Error).message.includes("rate limit")) {
+        if (/rate limit|budget/.test((err as Error).message)) {
           console.warn(`\nrate limit sostenido; ${pendentes.length - done} continuam no proximo run`);
           rateLimitPuro = true;
           break;
