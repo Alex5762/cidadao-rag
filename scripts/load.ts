@@ -16,8 +16,11 @@ import type { NormalizedDoc } from "../src/lib/normalize";
 
 const EMBED_MODEL = "gemini-embedding-001";
 const EMBED_DIM = 768;
-const EMBED_BATCH = 50;
+const EMBED_BATCH = 20;
 const EMBED_URL = `https://generativelanguage.googleapis.com/v1beta/models/${EMBED_MODEL}:batchEmbedContents`;
+// Budget p/ caber no timeout do Actions; o resto continua no proximo run
+// (upsert sha256 torna a carga retomável).
+const LOAD_MAX_MINUTES = Number(process.env.LOAD_MAX_MINUTES ?? 12);
 
 // GitHub Actions entrega "" (string vazia) para secrets inexistentes: || e não ??.
 const DIRECT = process.env.DATABASE_URL_DIRECT || "";
@@ -53,7 +56,7 @@ async function connect(url: string): Promise<pg.Client> {
 }
 
 async function embedBatch(texts: string[]): Promise<number[][]> {
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     const res = await fetch(EMBED_URL, {
       method: "POST",
       headers: { "x-goog-api-key": API_KEY!, "Content-Type": "application/json" },
@@ -67,9 +70,20 @@ async function embedBatch(texts: string[]): Promise<number[][]> {
       }),
     });
     if (res.status === 429) {
-      const wait = 2 ** attempt * 3000; // backoff de rate limit
-      console.warn(`  rate limit, aguardando ${wait / 1000}s...`);
-      await new Promise((r) => setTimeout(r, wait));
+      // Respeita Retry-After (header ou retryDelay no corpo); senão backoff próprio.
+      let waitMs = 2 ** attempt * 5000;
+      const ra = Number(res.headers.get("retry-after"));
+      if (Number.isFinite(ra) && ra > 0) waitMs = ra * 1000;
+      else {
+        try {
+          const body = await res.json() as { error?: { details?: { retryDelay?: string }[] } };
+          const d = body.error?.details?.[0]?.retryDelay;
+          const secs = d && parseFloat(d);
+          if (secs && Number.isFinite(secs)) waitMs = secs * 1000;
+        } catch { /* sem corpo JSON */ }
+      }
+      console.warn(`  rate limit, aguardando ${Math.round(waitMs / 1000)}s (tentativa ${attempt + 1})...`);
+      await new Promise((r) => setTimeout(r, Math.min(waitMs, 120_000)));
       continue;
     }
     if (!res.ok) {
@@ -166,11 +180,27 @@ async function main() {
     }
     console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais`);
 
-    // 3. Embeddings em lote só do que falta
+    // 3. Embeddings em lote só do que falta, até o budget de tempo.
     let done = 0;
+    let rateLimitPuro = false;
+    const deadline = started + LOAD_MAX_MINUTES * 60_000;
     for (let i = 0; i < pendentes.length; i += EMBED_BATCH) {
+      if (Date.now() > deadline) {
+        console.log(`\nbudget de ${LOAD_MAX_MINUTES}min esgotado — ${pendentes.length - done} restantes continuam no proximo run`);
+        break;
+      }
       const batch = pendentes.slice(i, i + EMBED_BATCH);
-      const vectors = await embedBatch(batch.map((b) => b.texto));
+      let vectors: number[][];
+      try {
+        vectors = await embedBatch(batch.map((b) => b.texto));
+      } catch (err) {
+        if ((err as Error).message.includes("rate limit")) {
+          console.warn(`\nrate limit sostenido; ${pendentes.length - done} continuam no proximo run`);
+          rateLimitPuro = true;
+          break;
+        }
+        throw err;
+      }
       for (let j = 0; j < batch.length; j++) {
         await client.query(
           `UPDATE trechos SET embedding = $1::vector WHERE id = $2`,
@@ -179,9 +209,9 @@ async function main() {
       }
       done += batch.length;
       process.stdout.write(`\rembeddings: ${done}/${pendentes.length}`);
-      await new Promise((r) => setTimeout(r, 120)); // respiro de cota free tier
+      await new Promise((r) => setTimeout(r, 400)); // respiro de cota free tier
     }
-    console.log(`\nembeddings: ${done} calculados`);
+    console.log(`\nembeddings: ${done} calculados${rateLimitPuro ? " (rate-limited)" : ""}`);
 
     const totals = await client.query(
       `SELECT count(*)::int AS trechos,
