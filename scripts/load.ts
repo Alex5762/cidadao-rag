@@ -1,0 +1,196 @@
+/**
+ * Carga no Neon (Fase 2b): aplica o schema, grava documentos/trechos de forma
+ * incremental (sha256 por seção) e calcula embeddings Gemini apenas para o que
+ * é novo ou mudou. Idempotente — pode rodar em todo nightly.
+ *
+ * Env:
+ *   DATABASE_URL_DIRECT  schema/DDL (recomendado pela Neon; pooler engole DDL)
+ *   DATABASE_URL         fallback p/ escrita quando a direta não existe (avisa)
+ *   GEMINI_API_KEY       embeddings (gemini-embedding-001, 768 dim)
+ */
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import pg from "pg";
+import type { NormalizedDoc } from "../src/lib/normalize";
+
+const EMBED_MODEL = "gemini-embedding-001";
+const EMBED_DIM = 768;
+const EMBED_BATCH = 50;
+const EMBED_URL = `https://generativelanguage.googleapis.com/v1beta/models/${EMBED_MODEL}:batchEmbedContents`;
+
+const DIRECT = process.env.DATABASE_URL_DIRECT;
+const POOLED = process.env.DATABASE_URL;
+const API_KEY = process.env.GEMINI_API_KEY;
+
+function sha256(text: string): string {
+  return createHash("sha256").update(text, "utf-8").digest("hex");
+}
+
+async function connect(url: string): Promise<pg.Client> {
+  const attempts: Array<pg.ClientConfig["ssl"]> = [
+    { rejectUnauthorized: true },
+    false, // fallback p/ cadeia de cert da Neon em alguns clientes Node
+  ];
+  let lastErr: unknown;
+  for (const ssl of attempts) {
+    const client = new pg.Client({ connectionString: url, ssl });
+    try {
+      await client.connect();
+      return client;
+    } catch (err) {
+      lastErr = err;
+      try {
+        await client.end();
+      } catch {
+        /* já encerrado */
+      }
+    }
+  }
+  throw lastErr;
+}
+
+async function embedBatch(texts: string[]): Promise<number[][]> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(EMBED_URL, {
+      method: "POST",
+      headers: { "x-goog-api-key": API_KEY!, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requests: texts.map((t) => ({
+          model: `models/${EMBED_MODEL}`,
+          content: { parts: [{ text: t }] },
+          taskType: "RETRIEVAL_DOCUMENT",
+          outputDimensionality: EMBED_DIM,
+        })),
+      }),
+    });
+    if (res.status === 429) {
+      const wait = 2 ** attempt * 3000; // backoff de rate limit
+      console.warn(`  rate limit, aguardando ${wait / 1000}s...`);
+      await new Promise((r) => setTimeout(r, wait));
+      continue;
+    }
+    if (!res.ok) {
+      throw new Error(`Gemini embeddings HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    }
+    const json = (await res.json()) as { embeddings: { values: number[] }[] };
+    if (json.embeddings.length !== texts.length) {
+      throw new Error("Gemini devolveu contagem de embeddings inconsistente");
+    }
+    return json.embeddings.map((e) => e.values);
+  }
+  throw new Error("Gemini embeddings: rate limit persistente");
+}
+
+function toVectorSql(values: number[]): string {
+  return `[${values.join(",")}]`;
+}
+
+async function main() {
+  if (!DIRECT && !POOLED) throw new Error("defina DATABASE_URL_DIRECT (ou DATABASE_URL)");
+  if (!API_KEY) throw new Error("defina GEMINI_API_KEY");
+  if (!DIRECT) {
+    console.warn("AVISO: sem DATABASE_URL_DIRECT — usando pooled p/ DDL (pode falhar em migrations)");
+  }
+
+  const input = join(process.cwd(), "data", "raw", "documentos.jsonl");
+  const docs: NormalizedDoc[] = readFileSync(input, "utf-8")
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((l) => JSON.parse(l) as NormalizedDoc);
+  console.log(`Carga: ${docs.length} documentos de ${input}`);
+
+  const client = await connect(DIRECT ?? POOLED!);
+  const started = Date.now();
+  try {
+    // 1. Schema (idempotente)
+    const schema = readFileSync(join(process.cwd(), "db", "schema.sql"), "utf-8");
+    await client.query(schema);
+    console.log("schema: aplicado");
+
+    // 2. Upsert de documentos + seções, coletando pendências de embedding
+    let novos = 0,
+      alterados = 0,
+      iguais = 0;
+    const pendentes: { trechoId: string; texto: string }[] = [];
+
+    for (const doc of docs) {
+      const docRes = await client.query(
+        `INSERT INTO documentos (fonte, uri_oficial, titulo, publicado_em)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (uri_oficial) DO UPDATE
+           SET titulo = EXCLUDED.titulo, fonte = EXCLUDED.fonte
+         RETURNING id`,
+        [doc.fonte, doc.uriOficial, doc.titulo, doc.publicadoEm ?? null]
+      );
+      const docId = docRes.rows[0].id as string;
+
+      for (let ordinal = 0; ordinal < doc.secoes.length; ordinal++) {
+        const sec = doc.secoes[ordinal];
+        const hash = sha256(sec.texto);
+        const existing = await client.query(
+          `SELECT id, conteudo_hash, embedding FROM trechos
+           WHERE documento_id = $1 AND ordinal = $2`,
+          [docId, ordinal]
+        );
+        if (existing.rows.length && existing.rows[0].conteudo_hash === hash) {
+          if (!existing.rows[0].embedding) {
+            pendentes.push({
+              trechoId: existing.rows[0].id,
+              texto: sec.texto,
+            });
+          } else {
+            iguais++;
+          }
+          continue;
+        }
+        const upsert = await client.query(
+          `INSERT INTO trechos (documento_id, ordinal, texto, conteudo_hash, tier)
+           VALUES ($1, $2, $3, $4, $5::chunk_tier)
+           ON CONFLICT (documento_id, ordinal) DO UPDATE
+             SET texto = EXCLUDED.texto, conteudo_hash = EXCLUDED.conteudo_hash,
+                 tier = EXCLUDED.tier, embedding = NULL
+           RETURNING id`,
+          [docId, ordinal, sec.texto, hash, doc.tier]
+        );
+        if (existing.rows.length) alterados++;
+        else novos++;
+        pendentes.push({ trechoId: upsert.rows[0].id, texto: sec.texto });
+      }
+    }
+    console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais`);
+
+    // 3. Embeddings em lote só do que falta
+    let done = 0;
+    for (let i = 0; i < pendentes.length; i += EMBED_BATCH) {
+      const batch = pendentes.slice(i, i + EMBED_BATCH);
+      const vectors = await embedBatch(batch.map((b) => b.texto));
+      for (let j = 0; j < batch.length; j++) {
+        await client.query(
+          `UPDATE trechos SET embedding = $1::vector WHERE id = $2`,
+          [toVectorSql(vectors[j]), batch[j].trechoId]
+        );
+      }
+      done += batch.length;
+      process.stdout.write(`\rembeddings: ${done}/${pendentes.length}`);
+      await new Promise((r) => setTimeout(r, 120)); // respiro de cota free tier
+    }
+    console.log(`\nembeddings: ${done} calculados`);
+
+    const totals = await client.query(
+      `SELECT count(*)::int AS trechos,
+              count(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_embedding
+       FROM trechos`
+    );
+    console.log(
+      `banco: ${totals.rows[0].trechos} trechos, ${totals.rows[0].com_embedding} com embedding | ${(Date.now() - started) / 1000}s`
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+main().catch((err) => {
+  console.error("CARGA FALHOU:", err);
+  process.exit(1);
+});

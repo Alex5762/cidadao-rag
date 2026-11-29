@@ -10,21 +10,21 @@
  *   - Câmara dados abertos: proposições recentes (tier assinante — em tramitação)
  *   - IBGE servicodados v3: série IPCA15 (agregado 7062)
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseLawHtml } from "../src/lib/planalto";
+import { parseLawHtml, stripHtml } from "../src/lib/planalto";
 import { buildIbgeDocs, type IbgeSerieRow } from "../src/lib/ibge";
 import type { NormalizedDoc } from "../src/lib/normalize";
 
 const UA = { "User-Agent": "cidadao-rag/0.1 (projeto educacional; github.com/Alex5762/cidadao-rag)" };
 
-const LEIS_PLANALTO: { titulo: string; uri: string }[] = [
-  { titulo: "CLT — Decreto-Lei nº 5.452/1943", uri: "https://www4.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" },
-  { titulo: "Lei nº 8.213/1991 — Plano de Benefícios da Previdência Social", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8213cons.htm" },
-  { titulo: "Lei nº 8.078/1990 — Código de Defesa do Consumidor", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8078consolidada.htm" },
-  { titulo: "Lei nº 13.709/2018 — LGPD", uri: "https://www4.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm" },
-  { titulo: "Lei nº 11.340/2006 — Maria da Penha", uri: "https://www4.planalto.gov.br/ccivil_03/_ato2007-2010/2006/lei/l11340.htm" },
-  { titulo: "Lei nº 8.069/1990 — Estatuto da Criança e do Adolescente", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8069.htm" },
+const LEIS_PLANALTO: { slug: string; titulo: string; uri: string }[] = [
+  { slug: "del5452", titulo: "CLT — Decreto-Lei nº 5.452/1943", uri: "https://www4.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" },
+  { slug: "l8213cons", titulo: "Lei nº 8.213/1991 — Plano de Benefícios da Previdência Social", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8213cons.htm" },
+  { slug: "l8078consolidada", titulo: "Lei nº 8.078/1990 — Código de Defesa do Consumidor", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8078consolidada.htm" },
+  { slug: "l13709", titulo: "Lei nº 13.709/2018 — LGPD", uri: "https://www4.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm" },
+  { slug: "l11340", titulo: "Lei nº 11.340/2006 — Maria da Penha", uri: "https://www4.planalto.gov.br/ccivil_03/_ato2007-2010/2006/lei/l11340.htm" },
+  { slug: "l8069", titulo: "Lei nº 8.069/1990 — Estatuto da Criança e do Adolescente", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8069.htm" },
 ];
 
 const CAMARA_URI = "https://dadosabertos.camara.leg.br/api/v2/proposicoes";
@@ -36,7 +36,6 @@ const IBGE_VARIAVEL_NOMES: Record<number, string> = {
   1120: "IPCA15 - Variação acumulada em 12 meses",
 };
 
-/** Planalto serve windows-1252; outras fontes usam utf-8. */
 async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
@@ -52,8 +51,8 @@ async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
   throw lastErr;
 }
 
-async function fetchText(url: string): Promise<string> {
-  const res = await fetchWithRetry(url);
+/** Planalto serve windows-1252; outras fontes usam utf-8. */
+async function decodeHtmlResponse(res: Response): Promise<string> {
   const buf = await res.arrayBuffer();
   const probe = Buffer.from(buf.slice(0, 2048)).toString("ascii");
   const charset = /charset=["']?([\w-]+)/i.exec(probe)?.[1]?.toLowerCase() ?? "utf-8";
@@ -66,15 +65,31 @@ async function fetchText(url: string): Promise<string> {
 
 async function ingestLeis(): Promise<NormalizedDoc[]> {
   const docs: NormalizedDoc[] = [];
+  let algumComArtigos = false;
   for (const lei of LEIS_PLANALTO) {
     process.stdout.write(`  planalto: ${lei.titulo.slice(0, 52)}...`);
-    const html = await fetchText(lei.uri);
+    // Snapshot local tem prioridade (modo offline/anti-bot; ADR-0001 item 4).
+    const snapshot = join(process.cwd(), "data", "fixtures", "leis", `${lei.slug}.htm`);
+    let html: string;
+    try {
+      html = readFileSync(snapshot, "utf-8");
+      console.log(" [snapshot local]");
+    } catch {
+      const res = await fetchWithRetry(lei.uri);
+      html = await decodeHtmlResponse(res);
+    }
     const parsed = parseLawHtml(html);
-    if (parsed.artigos.length < 20) {
-      console.warn(` ATENÇÃO: só ${parsed.artigos.length} artigos — verificar parser/encoding`);
+    if (parsed.artigos.length < 5) {
+      const plain = stripHtml(html);
+      console.warn(
+        ` ATENÇÃO: ${parsed.artigos.length} artigos | ${html.length}B | ` +
+          `inicio=${JSON.stringify(plain.slice(0, 140))}`
+      );
     } else {
+      algumComArtigos = true;
       console.log(` ${parsed.artigos.length} artigos`);
     }
+    if (parsed.artigos.length === 0) continue; // não poluir corpus com página vazia
     docs.push({
       fonte: "planalto_lei",
       uriOficial: lei.uri,
@@ -85,6 +100,11 @@ async function ingestLeis(): Promise<NormalizedDoc[]> {
         texto: `${lei.titulo} — ${a.rotulo}. ${a.texto}`,
       })),
     });
+  }
+  if (!algumComArtigos) {
+    throw new Error(
+      "planalto: nenhuma lei produziu artigos (anti-bot no runner? layout mudou? use data/fixtures/leis/)"
+    );
   }
   return docs;
 }

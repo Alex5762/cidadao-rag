@@ -49,3 +49,12 @@ O corpus do Cidadão RAG é composto por dados públicos federais:
   roda quando todas as fontes respondem (gate no workflow).
 - O golden set da Fase 3 referencia `uriOficial`, então é estável mesmo quando a
   ingestão pula uma fonte.
+
+## Evidência da 1ª execução no runner (2026-11-29)
+
+| Fonte | Resultado no runner |
+| --- | --- |
+| Câmara | ✅ 100/100 proposições com ementa |
+| IBGE v3 séries | ❌ HTTP 500 no servidor IBGE (reproduzido de 3 redes diferentes; endpoint de metadados/`periodos` OK) — esperar recuperação, retry nightly |
+| Planalto | ⚠️ HTTP 200 (sem o reset de TLS da rede local) mas **0 artigos parseados nas 6 leis** — hipótese principal: intersticial anti-bot (Anubi/serpro) servida a IPs de datacenter com status 200. Diagnóstico embutido: o script loga tamanho e início do texto decodificado; fallback decidido: snapshots versionados em `data/fixtures/leis/` capturados por rede que acessa o Planalto |
+

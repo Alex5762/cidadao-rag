@@ -23,7 +23,18 @@ jobs:
           npm run ingest -- --itens=100 2>&1 | tee ingest.log
           code=${PIPESTATUS[0]}
           echo "exit=$code" >> "$GITHUB_OUTPUT"
-          if [ "$code" -ge 2 ]; then exit "$code"; fi
+          if [ "$code" -eq 1 ]; then exit 1; fi
+      - name: Carga no Neon (schema + embeddings)
+        if: steps.ingest.outputs.exit != '1'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ ! -f data/raw/documentos.jsonl ]; then echo "sem corpus, pulando"; exit 0; fi
+          if [ -z "${GEMINI_API_KEY:-}" ]; then echo "::notice::sem GEMINI_API_KEY — pulando carga"; exit 0; fi
+          npm run load
+        timeout-minutes: 15
       - name: Publicar artefato do corpus
         if: always()
         uses: actions/upload-artifact@v4
@@ -33,4 +44,4 @@ jobs:
           retention-days: 14
       - name: Aviso de corpus parcial
         if: steps.ingest.outputs.exit == '2'
-        run: echo "::warning::Ingestao parcial — ao menos uma fonte falhou (ver ingest.log)"
+        run: echo "::warning::Ingestao parcial — fonte fora do ar (IBGE instável / Planalto anti-bot). Corpus bom preserva carga anterior; ver ingest.log"
