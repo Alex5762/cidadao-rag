@@ -19,9 +19,11 @@ const EMBED_DIM = 768;
 const EMBED_BATCH = 50;
 const EMBED_URL = `https://generativelanguage.googleapis.com/v1beta/models/${EMBED_MODEL}:batchEmbedContents`;
 
-const DIRECT = process.env.DATABASE_URL_DIRECT;
-const POOLED = process.env.DATABASE_URL;
+// GitHub Actions entrega "" (string vazia) para secrets inexistentes: || e não ??.
+const DIRECT = process.env.DATABASE_URL_DIRECT || "";
+const POOLED = process.env.DATABASE_URL || "";
 const API_KEY = process.env.GEMINI_API_KEY;
+const DB_URL = DIRECT || POOLED;
 
 function sha256(text: string): string {
   return createHash("sha256").update(text, "utf-8").digest("hex");
@@ -87,7 +89,11 @@ function toVectorSql(values: number[]): string {
 }
 
 async function main() {
-  if (!DIRECT && !POOLED) throw new Error("defina DATABASE_URL_DIRECT (ou DATABASE_URL)");
+  if (!/^(postgres|postgresql):\/\//i.test(DB_URL)) {
+    throw new Error(
+      "nenhuma DATABASE_URL válida — set DATABASE_URL (pooled) e/ou DATABASE_URL_DIRECT"
+    );
+  }
   if (!API_KEY) throw new Error("defina GEMINI_API_KEY");
   if (!DIRECT) {
     console.warn("AVISO: sem DATABASE_URL_DIRECT — usando pooled p/ DDL (pode falhar em migrations)");
@@ -100,7 +106,7 @@ async function main() {
     .map((l) => JSON.parse(l) as NormalizedDoc);
   console.log(`Carga: ${docs.length} documentos de ${input}`);
 
-  const client = await connect(DIRECT ?? POOLED!);
+  const client = await connect(DB_URL);
   const started = Date.now();
   try {
     // 1. Schema (idempotente)

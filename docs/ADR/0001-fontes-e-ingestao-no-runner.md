@@ -54,7 +54,7 @@ O corpus do Cidadão RAG é composto por dados públicos federais:
 
 | Fonte | Resultado no runner |
 | --- | --- |
-| Câmara | ✅ 100/100 proposições com ementa |
+| Câmara | ✅ 100/100 proposições com ementa (2 runs) |
 | IBGE v3 séries | ❌ HTTP 500 no servidor IBGE (reproduzido de 3 redes diferentes; endpoint de metadados/`periodos` OK) — esperar recuperação, retry nightly |
-| Planalto | ⚠️ HTTP 200 (sem o reset de TLS da rede local) mas **0 artigos parseados nas 6 leis** — hipótese principal: intersticial anti-bot (Anubi/serpro) servida a IPs de datacenter com status 200. Diagnóstico embutido: o script loga tamanho e início do texto decodificado; fallback decidido: snapshots versionados em `data/fixtures/leis/` capturados por rede que acessa o Planalto |
+| Planalto | ✅ **mistério resolvido no 2º run**: todo retorno do runner é a mesma página de 199 KB começando em "Página Inicial — Planalto" —redirect suave ao portal para IPs de datacenter (geo-block), não anti-bot JS. Decisão: leis entram pelo **modo snapshot** (`data/fixtures/leis/`, capturadas por rede residencial); a URL canônica continua registrada em `uri_oficial` |
 
