@@ -56,5 +56,5 @@ O corpus do Cidadão RAG é composto por dados públicos federais:
 | --- | --- |
 | Câmara | ✅ 100/100 proposições com ementa (2 runs) |
 | IBGE v3 séries | ❌ HTTP 500 no servidor IBGE (reproduzido de 3 redes diferentes; endpoint de metadados/`periodos` OK) — esperar recuperação, retry nightly |
-| Planalto | ✅ **mistério resolvido no 2º run**: todo retorno do runner é a mesma página de 199 KB começando em "Página Inicial — Planalto" —redirect suave ao portal para IPs de datacenter (geo-block), não anti-bot JS. Decisão: leis entram pelo **modo snapshot** (`data/fixtures/leis/`, capturadas por rede residencial); a URL canônica continua registrada em `uri_oficial` |
+| Planalto | ✅ **RESOLVIDO**: o runner recebia a home de 199 KB de toda URL (geo-block suave a IPs de datacenter; a rede local sofria TLS reset). Solução implementada: **escada de resiliência** — snapshot local → fetch direto (com heurística "é a home?") → **Wayback Machine** (`archive.org/wayback/available` + sufixo `id_` para o HTML original sem toolbar). Resultado: 6/6 leis, 2.443 artigos (CLT 1.613 · 8.213/91 243 · CDC 126 · LGPD 31* · Maria da Penha 60 · ECA 370). Decodificação com BOM UTF-16 + charset windows-1252. *Contagem da LGPD a validar na Fase 3 (texto original tem ~70 artigos). |
 

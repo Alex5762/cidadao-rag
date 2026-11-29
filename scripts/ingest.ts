@@ -21,9 +21,9 @@ const UA = { "User-Agent": "cidadao-rag/0.1 (projeto educacional; github.com/Ale
 const LEIS_PLANALTO: { slug: string; titulo: string; uri: string }[] = [
   { slug: "del5452", titulo: "CLT — Decreto-Lei nº 5.452/1943", uri: "https://www4.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" },
   { slug: "l8213cons", titulo: "Lei nº 8.213/1991 — Plano de Benefícios da Previdência Social", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8213cons.htm" },
-  { slug: "l8078consolidada", titulo: "Lei nº 8.078/1990 — Código de Defesa do Consumidor", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8078consolidada.htm" },
+  { slug: "l8078compilado", titulo: "Lei nº 8.078/1990 — Código de Defesa do Consumidor", uri: "https://www.planalto.gov.br/ccivil_03/Leis/L8078compilado.htm" },
   { slug: "l13709", titulo: "Lei nº 13.709/2018 — LGPD", uri: "https://www4.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm" },
-  { slug: "l11340", titulo: "Lei nº 11.340/2006 — Maria da Penha", uri: "https://www4.planalto.gov.br/ccivil_03/_ato2007-2010/2006/lei/l11340.htm" },
+  { slug: "l11340", titulo: "Lei nº 11.340/2006 — Maria da Penha", uri: "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11340.htm" },
   { slug: "l8069", titulo: "Lei nº 8.069/1990 — Estatuto da Criança e do Adolescente", uri: "https://www4.planalto.gov.br/ccivil_03/leis/l8069.htm" },
 ];
 
@@ -51,9 +51,12 @@ async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
   throw lastErr;
 }
 
-/** Planalto serve windows-1252; outras fontes usam utf-8. */
+/** Planalto serve windows-1252; snapshots Wayback podem ser UTF-16. */
 async function decodeHtmlResponse(res: Response): Promise<string> {
   const buf = await res.arrayBuffer();
+  const head = new Uint8Array(buf.slice(0, 2));
+  if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder("utf-16le").decode(buf);
+  if (head[0] === 0xfe && head[1] === 0xff) return new TextDecoder("utf-16be").decode(buf);
   const probe = Buffer.from(buf.slice(0, 2048)).toString("ascii");
   const charset = /charset=["']?([\w-]+)/i.exec(probe)?.[1]?.toLowerCase() ?? "utf-8";
   try {
@@ -63,21 +66,63 @@ async function decodeHtmlResponse(res: Response): Promise<string> {
   }
 }
 
+/**
+ * HTML da lei com escada de resiliência (ADR-0001):
+ * snapshot local > Planalto direto > snapshot recente no Wayback Machine.
+ * O Planalto serve a home (geo-block) para IPs de datacenter e a rede local
+ * reseta TLS — o Wayback resolve os dois casos sem intervention manual.
+ */
+async function fetchLawHtml(lei: { slug: string; uri: string }): Promise<{ html: string; via: string }> {
+  const snapshot = join(process.cwd(), "data", "fixtures", "leis", `${lei.slug}.htm`);
+  try {
+    return { html: readFileSync(snapshot, "utf-8"), via: "snapshot local" };
+  } catch {
+    /* sem fixture local */
+  }
+
+  let directHtml = "";
+  try {
+    const direct = await fetchWithRetry(lei.uri);
+    directHtml = await decodeHtmlResponse(direct);
+  } catch {
+    // rede local reseta TLS do Planalto — cai no Wayback sem drama
+    directHtml = "";
+  }
+  const looksHome = /P[áa]gina Inicial\s*[—-]\s*Planalto/i.test(directHtml) ||
+    (directHtml.length > 150_000 && /Ir para o\s*Cont[eé]udo/i.test(directHtml) && !/Art\.\s*\d+/i.test(directHtml));
+  if (directHtml && !looksHome) return { html: directHtml, via: "planalto direto" };
+
+  // Wayback: pergunta o snapshot mais recente e força o original sem toolbar (id_).
+  let closest: { timestamp?: string; url?: string } | undefined;
+  try {
+    const api = await fetchWithRetry(
+      `https://archive.org/wayback/available?url=${encodeURIComponent(lei.uri)}`
+    );
+    const avail = (await api.json()) as {
+      archived_snapshots?: { closest?: { timestamp?: string; url?: string } };
+    };
+    closest = avail.archived_snapshots?.closest;
+  } catch {
+    closest = undefined;
+  }
+  if (!closest?.timestamp || !closest.url) {
+    console.warn(" (home em vez da lei; sem snapshot no Wayback)");
+    return { html: directHtml, via: "planalto bloqueado" };
+  }
+  const wbUrl = closest.url.replace(
+    `/web/${closest.timestamp}/`,
+    `/web/${closest.timestamp}id_/`
+  );
+  const res = await fetchWithRetry(wbUrl);
+  return { html: await decodeHtmlResponse(res), via: `wayback ${closest.timestamp}` };
+}
+
 async function ingestLeis(): Promise<NormalizedDoc[]> {
   const docs: NormalizedDoc[] = [];
   let algumComArtigos = false;
   for (const lei of LEIS_PLANALTO) {
-    process.stdout.write(`  planalto: ${lei.titulo.slice(0, 52)}...`);
-    // Snapshot local tem prioridade (modo offline/anti-bot; ADR-0001 item 4).
-    const snapshot = join(process.cwd(), "data", "fixtures", "leis", `${lei.slug}.htm`);
-    let html: string;
-    try {
-      html = readFileSync(snapshot, "utf-8");
-      console.log(" [snapshot local]");
-    } catch {
-      const res = await fetchWithRetry(lei.uri);
-      html = await decodeHtmlResponse(res);
-    }
+    process.stdout.write(`  planalto: ${lei.titulo.slice(0, 48)}...`);
+    const { html, via } = await fetchLawHtml(lei);
     const parsed = parseLawHtml(html);
     if (parsed.artigos.length < 5) {
       const plain = stripHtml(html);
@@ -87,7 +132,7 @@ async function ingestLeis(): Promise<NormalizedDoc[]> {
       );
     } else {
       algumComArtigos = true;
-      console.log(` ${parsed.artigos.length} artigos`);
+      console.log(` ${parsed.artigos.length} artigos (${via})`);
     }
     if (parsed.artigos.length === 0) continue; // não poluir corpus com página vazia
     docs.push({
