@@ -40,7 +40,12 @@ async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
-      const res = await fetch(url, { headers: UA, redirect: "follow" });
+      // timeout por requisição: socket travado não pode virar buraco de 300s
+      const res = await fetch(url, {
+        headers: UA,
+        redirect: "follow",
+        signal: AbortSignal.timeout(30_000),
+      });
       if (res.ok) return res;
       lastErr = new Error(`${res.status} em ${url}`);
     } catch (err) {

@@ -58,18 +58,27 @@ async function connect(url: string): Promise<pg.Client> {
 async function embedBatch(texts: string[], deadline: number): Promise<number[][]> {
   for (let attempt = 0; attempt < 6; attempt++) {
     if (Date.now() >= deadline) throw new Error("rate limit persistente (budget)");
-    const res = await fetch(EMBED_URL, {
-      method: "POST",
-      headers: { "x-goog-api-key": API_KEY!, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        requests: texts.map((t) => ({
-          model: `models/${EMBED_MODEL}`,
-          content: { parts: [{ text: t }] },
-          taskType: "RETRIEVAL_DOCUMENT",
-          outputDimensionality: EMBED_DIM,
-        })),
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(EMBED_URL, {
+        method: "POST",
+        headers: { "x-goog-api-key": API_KEY!, "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(45_000),
+        body: JSON.stringify({
+          requests: texts.map((t) => ({
+            model: `models/${EMBED_MODEL}`,
+            content: { parts: [{ text: t }] },
+            taskType: "RETRIEVAL_DOCUMENT",
+            outputDimensionality: EMBED_DIM,
+          })),
+        }),
+      });
+    } catch (err) {
+      // rede instável/timeout: tenta de novo dentro do mesmo budget
+      console.warn(`  fetch embeddings falhou (${(err as Error).name}), tentando...`);
+      await new Promise((r) => setTimeout(r, 2 ** attempt * 1500));
+      continue;
+    }
     if (res.status === 429) {
       // Respeita Retry-After (header ou retryDelay no corpo); senão backoff próprio.
       let waitMs = 2 ** attempt * 5000;
