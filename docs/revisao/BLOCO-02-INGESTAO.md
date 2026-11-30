@@ -81,6 +81,23 @@ A fonte Planalto também aceita documentos parcialmente parseados: o código só
 - **Teste de regressão exigido:** carregar um trecho como `assinante`, depois enviar o mesmo texto como `visitante`; confirmar que o tier persistido é atualizado sem recalcular o embedding.
 - **Risco residual:** a regra de negócio que define tiers precisa ser validada no Bloco 1 antes de existir uso comercial.
 
+
+### DATA-05 — Identificador de documento IBGE colide entre variáveis no mesmo período
+
+- **Severidade:** Alta — perda/sobrescrita lógica de séries distintas quando a fonte IBGE retorna dados.
+- **Status:** Colisão determinística confirmada por inspeção estática; não foi possível observar uma carga IBGE bem-sucedida porque o endpoint respondeu HTTP 500 no run consultado.
+- **Código:**
+  - `scripts/ingest.ts`, linhas 34–37: a ingestão define duas variáveis IBGE, IDs `355` e `1120`.
+  - `src/lib/ibge.ts`, linhas 43–77: agrupa linhas por `variavel × periodo` e cria um `NormalizedDoc` separado para cada grupo.
+  - Ao criar cada documento, `uriOficial` é `${meta.url}?periodicidade=${periodoFmt}`; o identificador não inclui a variável nem o ID do agregado/variável.
+  - `db/schema.sql` declara `documentos.uri_oficial` como `UNIQUE`.
+  - `scripts/load.ts`, linhas 148–154, usa `ON CONFLICT (uri_oficial) DO UPDATE`; as seções de cada documento reiniciam o ordinal em zero.
+- **Cenário:** quando as variáveis 355 e 1120 retornam dados para o mesmo período, `buildIbgeDocs` produz dois documentos com a mesma URI. O loader resolve ambos para o mesmo `documento_id`. A segunda série sobrescreve ordinais correspondentes da primeira; se tiver menos seções, sobram também ordinais antigos. O título do documento acaba sendo o da última variável processada.
+- **Impacto:** as duas séries não podem coexistir corretamente como documentos distintos; parte da informação pode ser perdida/substituída silenciosamente e os metadados do documento ficam representando somente uma das séries.
+- **Correção mínima recomendada:** construir uma URI de identidade estável que inclua o ID do agregado, ID da variável e período (ou outro identificador canônico único), mantendo a URL de citação oficial em campo separado/metadado caso necessário.
+- **Teste de regressão exigido:** duas variáveis diferentes no mesmo período precisam produzir `uriOficial` distintas; depois de carregar ambas, banco deve conter dois documentos com suas seções próprias e sem sobrescrita cruzada.
+- **Risco residual:** a URI citável para o usuário deve continuar sendo uma URL que realmente represente a tabela/consulta correta; não usar um identificador sintético como se fosse URL de origem.
+
 ## 3. Evidência adicional: cobertura de embeddings após a última ingestão
 
 No run 46330478068:
