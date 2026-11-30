@@ -212,6 +212,7 @@ async function ingestIbge(): Promise<NormalizedDoc[]> {
     const data = (await res.json()) as IbgeApiRow[];
     for (const r of data) {
       rows.push({
+        variavelId,
         categoria: r.classificacao?.nome ?? "Geral",
         localidade: r.localidade,
         variavel: r.variavel || IBGE_VARIAVEL_NOMES[variavelId],
@@ -227,7 +228,7 @@ async function ingestIbge(): Promise<NormalizedDoc[]> {
       nome: "IPCA15",
       pesquisa: "IPCA15",
       assunto: "Índices de preços",
-      url: `https://sidra.ibge.gov.br/tabela/${IBGE_AGGREGADO}`,
+      apiUrl: IBGE_BASE,
     },
     rows
   );

@@ -8,6 +8,8 @@ import type { Tier } from "./types";
  */
 
 export interface IbgeSerieRow {
+  /** Identificador numérico da variável na API do IBGE. */
+  variavelId: number;
   /** Nome da classificação/categoria (ex. "Alimentação e bebidas") */
   categoria: string;
   /** Nome do nível geográfico/localidade (ex. "Brasil", "Rio de Janeiro") */
@@ -25,7 +27,36 @@ export interface IbgeAgregadoMeta {
   nome: string;
   pesquisa: string;
   assunto: string;
-  url: string;
+  /** Base oficial da API de Agregados v3, sem barra final. */
+  apiUrl: string;
+}
+
+/** Converte o rótulo de período em código aceito pelo caminho da API. */
+function periodoApiId(periodo: string): string {
+  const normalized = periodo.trim();
+  const month = /^M[êe]s\s+(\d{6})$/u.exec(normalized);
+  if (month) return month[1];
+  const year = /^Ano\s+(\d{4})$/u.exec(normalized);
+  if (year) return year[1];
+  return normalized;
+}
+
+/**
+ * URI exata da consulta oficial: agregado + período + variável + filtros.
+ * Isso também torna a identidade persistida de cada série inequívoca.
+ */
+function buildIbgeSourceUri(
+  meta: IbgeAgregadoMeta,
+  variavelId: number,
+  periodo: string
+): string {
+  const baseUrl = meta.apiUrl.replace(/\/+$/u, "");
+  const url = new URL(
+    `${baseUrl}/${meta.id}/periodos/${encodeURIComponent(periodoApiId(periodo))}/variaveis/${variavelId}`
+  );
+  url.searchParams.set("regiao", "N1@1");
+  url.searchParams.set("classificacao_n10[0]", "1");
+  return url.toString();
 }
 
 export function formatPeriodo(periodo: string): string {
@@ -47,19 +78,33 @@ export function buildIbgeDocs(
   rows: IbgeSerieRow[],
   tier: Tier = "visitante"
 ): NormalizedDoc[] {
-  const byGroup = new Map<string, IbgeSerieRow[]>();
+  const byGroup = new Map<
+    string,
+    { variavelId: number; variavel: string; periodo: string; rows: IbgeSerieRow[] }
+  >();
+
   for (const row of rows) {
-    const key = `${row.variavel}__${row.periodo}`;
-    const list = byGroup.get(key) ?? [];
-    list.push(row);
-    byGroup.set(key, list);
+    // O ID é a identidade da variável; o nome é apenas um rótulo exibido.
+    const key = JSON.stringify([row.variavelId, row.periodo]);
+    const group = byGroup.get(key);
+    if (group) {
+      group.rows.push(row);
+    } else {
+      byGroup.set(key, {
+        variavelId: row.variavelId,
+        variavel: row.variavel,
+        periodo: row.periodo,
+        rows: [row],
+      });
+    }
   }
 
   const docs: NormalizedDoc[] = [];
-  for (const [key, group] of [...byGroup.entries()].sort((a, b) =>
-    a[0].localeCompare(b[0])
-  )) {
-    const [variavel, periodo] = key.split("__");
+  const groups = [...byGroup.values()].sort((a, b) =>
+    a.variavelId - b.variavelId || a.periodo.localeCompare(b.periodo)
+  );
+
+  for (const { variavelId, variavel, periodo, rows: group } of groups) {
     const periodoFmt = formatPeriodo(periodo);
     const secoes: DocSection[] = group
       .sort((a, b) => a.categoria.localeCompare(b.categoria))
@@ -70,7 +115,7 @@ export function buildIbgeDocs(
     if (secoes.length === 0) continue;
     docs.push({
       fonte: "ibge_serie",
-      uriOficial: `${meta.url}?periodicidade=${periodoFmt}`,
+      uriOficial: buildIbgeSourceUri(meta, variavelId, periodo),
       titulo: `${meta.pesquisa} — ${variavel} — ${periodoFmt}`,
       tier,
       secoes,
