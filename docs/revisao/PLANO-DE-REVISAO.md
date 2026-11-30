@@ -2,7 +2,7 @@
 
 > **Branch:** `review/auditoria-tecnica`  
 > **Base:** `main` em `e54701d`  
-> **Status:** Bloco 0 (baseline remoto) concluído; reprodução local pendente; Bloco 1 não iniciado  
+> **Status:** Bloco 0 concluído com ressalva; Bloco 1 com inspeção estática registrada, testes de integração pendentes  
 > **Regra central:** preservar o que funciona. Não reescrever, substituir ou refatorar por preferência; qualquer mudança de código precisa de evidência, risco identificado, teste de regressão e justificativa.
 
 ## 1. Objetivo e resultado esperado
@@ -294,7 +294,7 @@ Os blocos podem ter inspeções em paralelo, mas não liberar um bloco dependent
 ## 8. Checklist geral
 
 - [x] Bloco 0 — baseline remoto e mapa (reprodução local pendente por falha de DNS)
-- [ ] Bloco 1 — arquitetura e segurança
+- [ ] Bloco 1 — arquitetura e segurança (inspeção estática registrada em `BLOCO-01-SEGURANCA.md`; integração/testes pendentes)
 - [ ] Bloco 2 — ingestão e integridade do corpus
 - [ ] Bloco 3 — banco e embeddings
 - [ ] Bloco 4 — retrieval e avaliação
