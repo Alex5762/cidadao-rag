@@ -4,6 +4,7 @@ import {
   canView,
   filterVisible,
   tierRank,
+  visibleTiersForRole,
 } from "./permissions";
 
 describe("tierRank", () => {
@@ -84,5 +85,35 @@ describe("buildVisibilityClause", () => {
 
   it("papel invalido lanca (nao gera SQL aberto)", () => {
     expect(() => buildVisibilityClause("' OR 1=1 --")).toThrow();
+  });
+});
+
+describe("visibleTiersForRole", () => {
+  it("retorna apenas o tier publico para visitante", () => {
+    expect(visibleTiersForRole("visitante")).toEqual(["visitante"]);
+  });
+
+  it("inclui visitante e assinante para assinante", () => {
+    expect(visibleTiersForRole("assinante")).toEqual(["visitante", "assinante"]);
+  });
+
+  it("inclui todos os tiers para admin", () => {
+    expect(visibleTiersForRole("admin")).toEqual([
+      "visitante",
+      "assinante",
+      "admin",
+    ]);
+  });
+
+  it.each([
+    "constructor",
+    "toString",
+    "valueOf",
+    "__proto__",
+    "hasOwnProperty",
+    "isPrototypeOf",
+    "unknown",
+  ])("falha fechada para papel inválido: %s", (role) => {
+    expect(() => visibleTiersForRole(role)).toThrow("tier desconhecido");
   });
 });
