@@ -14,6 +14,7 @@ import { join } from "node:path";
 import pg from "pg";
 import type { NormalizedDoc } from "../src/lib/normalize";
 import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
+import { withTransaction } from "../src/lib/transaction";
 
 const EMBED_MODEL = "gemini-embedding-001";
 const EMBED_DIM = 768;
@@ -139,7 +140,7 @@ async function main() {
     await client.query(schema);
     console.log("schema: aplicado");
 
-    // 2. Upsert de documentos + seções, coletando pendências de embedding
+    // 2. Upsert atômico de cada documento e suas seções.
     let novos = 0,
       alterados = 0,
       iguais = 0,
@@ -147,53 +148,81 @@ async function main() {
     const pendentes: { trechoId: string; texto: string }[] = [];
 
     for (const doc of docs) {
-      const docRes = await client.query(
-        `INSERT INTO documentos (fonte, uri_oficial, titulo, publicado_em)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (uri_oficial) DO UPDATE
-           SET titulo = EXCLUDED.titulo, fonte = EXCLUDED.fonte
-         RETURNING id`,
-        [doc.fonte, doc.uriOficial, doc.titulo, doc.publicadoEm ?? null]
-      );
-      const docId = docRes.rows[0].id as string;
+      // Contadores e embeddings pendentes só são publicados após COMMIT.
+      const resultado = await withTransaction(client, async () => {
+        let novosDocumento = 0,
+          alteradosDocumento = 0,
+          iguaisDocumento = 0;
+        const pendentesDocumento: { trechoId: string; texto: string }[] = [];
 
-      for (let ordinal = 0; ordinal < doc.secoes.length; ordinal++) {
-        const sec = doc.secoes[ordinal];
-        const hash = sha256(sec.texto);
-        const existing = await client.query(
-          `SELECT id, conteudo_hash, embedding FROM trechos
-           WHERE documento_id = $1 AND ordinal = $2`,
-          [docId, ordinal]
-        );
-        if (existing.rows.length && existing.rows[0].conteudo_hash === hash) {
-          if (!existing.rows[0].embedding) {
-            pendentes.push({
-              trechoId: existing.rows[0].id,
-              texto: sec.texto,
-            });
-          } else {
-            iguais++;
-          }
-          continue;
-        }
-        const upsert = await client.query(
-          `INSERT INTO trechos (documento_id, ordinal, texto, conteudo_hash, tier)
-           VALUES ($1, $2, $3, $4, $5::chunk_tier)
-           ON CONFLICT (documento_id, ordinal) DO UPDATE
-             SET texto = EXCLUDED.texto, conteudo_hash = EXCLUDED.conteudo_hash,
-                 tier = EXCLUDED.tier, embedding = NULL
+        const docRes = await client.query(
+          `INSERT INTO documentos (fonte, uri_oficial, titulo, publicado_em)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (uri_oficial) DO UPDATE
+             SET titulo = EXCLUDED.titulo, fonte = EXCLUDED.fonte
            RETURNING id`,
-          [docId, ordinal, sec.texto, hash, doc.tier]
+          [doc.fonte, doc.uriOficial, doc.titulo, doc.publicadoEm ?? null]
         );
-        if (existing.rows.length) alterados++;
-        else novos++;
-        pendentes.push({ trechoId: upsert.rows[0].id, texto: sec.texto });
-      }
+        const docId = docRes.rows[0].id as string;
 
-      // Só reconcilia após gravar todas as seções atuais do documento.
-      removidos += await deleteStaleDocumentSections(client, docId, doc.secoes.length);
+        for (let ordinal = 0; ordinal < doc.secoes.length; ordinal++) {
+          const sec = doc.secoes[ordinal];
+          const hash = sha256(sec.texto);
+          const existing = await client.query(
+            `SELECT id, conteudo_hash, embedding FROM trechos
+             WHERE documento_id = $1 AND ordinal = $2`,
+            [docId, ordinal]
+          );
+          if (existing.rows.length && existing.rows[0].conteudo_hash === hash) {
+            if (!existing.rows[0].embedding) {
+              pendentesDocumento.push({
+                trechoId: existing.rows[0].id,
+                texto: sec.texto,
+              });
+            } else {
+              iguaisDocumento++;
+            }
+            continue;
+          }
+          const upsert = await client.query(
+            `INSERT INTO trechos (documento_id, ordinal, texto, conteudo_hash, tier)
+             VALUES ($1, $2, $3, $4, $5::chunk_tier)
+             ON CONFLICT (documento_id, ordinal) DO UPDATE
+               SET texto = EXCLUDED.texto, conteudo_hash = EXCLUDED.conteudo_hash,
+                   tier = EXCLUDED.tier, embedding = NULL
+             RETURNING id`,
+            [docId, ordinal, sec.texto, hash, doc.tier]
+          );
+          if (existing.rows.length) alteradosDocumento++;
+          else novosDocumento++;
+          pendentesDocumento.push({ trechoId: upsert.rows[0].id, texto: sec.texto });
+        }
+
+        // A limpeza também faz parte da transação do documento.
+        const removidosDocumento = await deleteStaleDocumentSections(
+          client,
+          docId,
+          doc.secoes.length
+        );
+
+        return {
+          novos: novosDocumento,
+          alterados: alteradosDocumento,
+          iguais: iguaisDocumento,
+          removidos: removidosDocumento,
+          pendentes: pendentesDocumento,
+        };
+      });
+
+      // Só contabiliza / agenda embeddings depois que a transação foi confirmada.
+      novos += resultado.novos;
+      alterados += resultado.alterados;
+      iguais += resultado.iguais;
+      removidos += resultado.removidos;
+      pendentes.push(...resultado.pendentes);
     }
     console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais, ${removidos} obsoletos removidos`);
+
 
     // 3. Embeddings em lote só do que falta, até o budget de tempo.
     let done = 0;
