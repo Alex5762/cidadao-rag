@@ -22,8 +22,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Gerar lockfile temporário para validar nova dependência
-        run: npm install --package-lock-only --ignore-scripts --no-audit
       - run: npm ci
       - name: Unit tests
         run: npm test
