@@ -16,6 +16,7 @@ import type { NormalizedDoc } from "../src/lib/normalize";
 import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
 import { withTransaction } from "../src/lib/transaction";
 import { updateChunkTierIfChanged } from "../src/lib/chunk-tier";
+import { assertEmbeddingsComplete, type EmbeddingStopReason } from "../src/lib/embedding-progress";
 
 const EMBED_MODEL = "gemini-embedding-001";
 const EMBED_DIM = 768;
@@ -239,11 +240,12 @@ async function main() {
 
     // 3. Embeddings em lote só do que falta, até o budget de tempo.
     let done = 0;
-    let rateLimitPuro = false;
+    let stopReason: EmbeddingStopReason | undefined;
     const deadline = started + LOAD_MAX_MINUTES * 60_000;
     for (let i = 0; i < pendentes.length; i += EMBED_BATCH) {
       if (Date.now() > deadline) {
-        console.log(`\nbudget de ${LOAD_MAX_MINUTES}min esgotado — ${pendentes.length - done} restantes continuam no proximo run`);
+        console.warn(`\nbudget de ${LOAD_MAX_MINUTES}min esgotado — ${pendentes.length - done} embeddings continuam pendentes`);
+        stopReason = "budget";
         break;
       }
       const batch = pendentes.slice(i, i + EMBED_BATCH);
@@ -251,9 +253,12 @@ async function main() {
       try {
         vectors = await embedBatch(batch.map((b) => b.texto), deadline);
       } catch (err) {
-        if (/rate limit|budget/.test((err as Error).message)) {
-          console.warn(`\nrate limit sostenido; ${pendentes.length - done} continuam no proximo run`);
-          rateLimitPuro = true;
+        const message = (err as Error).message;
+        if (/rate limit|budget/.test(message)) {
+          stopReason = /budget/.test(message) ? "budget" : "rate_limit";
+          console.warn(
+            `\n${stopReason === "budget" ? "orçamento de tempo esgotado" : "rate limit ou tentativas temporárias esgotadas"}; ${pendentes.length - done} embeddings continuam pendentes`
+          );
           break;
         }
         throw err;
@@ -268,7 +273,8 @@ async function main() {
       process.stdout.write(`\rembeddings: ${done}/${pendentes.length}`);
       await new Promise((r) => setTimeout(r, 400)); // respiro de cota free tier
     }
-    console.log(`\nembeddings: ${done} calculados${rateLimitPuro ? " (rate-limited)" : ""}`);
+    console.log(`\nembeddings: ${done}/${pendentes.length} calculados${stopReason === "rate_limit" ? " (interrompido por rate limit)" : stopReason === "budget" ? " (interrompido por orçamento)" : ""}`);
+    assertEmbeddingsComplete(pendentes.length, done, stopReason);
 
     const totals = await client.query(
       `SELECT count(*)::int AS trechos,
