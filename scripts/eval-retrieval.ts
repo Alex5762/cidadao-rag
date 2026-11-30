@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import pg from "pg";
+import { createSecurePostgresClient } from "../src/lib/secure-postgres";
 import {
   buildTsQuery,
   lexicalSearchSql,
@@ -29,17 +29,19 @@ async function connect() {
     console.error("DATABASE_URL ausente — gate de recall precisa do banco.");
     process.exit(2);
   }
-  for (const ssl of [{ rejectUnauthorized: true }, false] as const) {
+  const client = createSecurePostgresClient(url);
+  try {
+    await client.connect();
+    return client;
+  } catch (error) {
     try {
-      const c = new pg.Client({ connectionString: url, ssl });
-      await c.connect();
-      return c;
+      await client.end();
     } catch {
-      /* tenta próxima variante */
+      /* conexão já encerrada ou não estabelecida */
     }
+    console.error("sem conexão segura com o Neon:", error);
+    process.exit(2);
   }
-  console.error("sem conexão com o Neon");
-  process.exit(2);
 }
 
 async function main() {
