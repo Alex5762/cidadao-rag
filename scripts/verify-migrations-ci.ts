@@ -1,7 +1,7 @@
 import { Client } from "pg";
 import { join } from "node:path";
 import { assertLocalAuthSchemaDatabaseUrl } from "../src/lib/auth-schema-connection";
-import { runMigrations } from "../src/lib/migrations";
+import { loadMigrations, runMigrations } from "../src/lib/migrations";
 
 function requireCondition(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -45,15 +45,23 @@ async function main(): Promise<void> {
       "Segunda execução deveria reconhecer as duas migrations sem reaplicá-las."
     );
 
+    const sourceMigrations = await loadMigrations(migrationDirectory);
     const history = await client.query<{ version: string; filename: string; checksum: string }>(
       "SELECT version, filename, checksum FROM schema_migrations ORDER BY version"
     );
     requireCondition(
-      history.rows.length === 2 &&
-        history.rows[0]?.version === "0001" &&
-        history.rows[1]?.version === "0002" &&
-        history.rows.every((row) => /^[a-f0-9]{64}$/.test(row.checksum)),
-      "Histórico de migrations ou checksums SHA-256 inválidos."
+      history.rows.length === sourceMigrations.length &&
+        history.rows.every((row, index) => {
+          const source = sourceMigrations[index];
+          return (
+            source !== undefined &&
+            row.version === source.version &&
+            row.filename === source.filename &&
+            row.checksum === source.checksum &&
+            /^[a-f0-9]{64}$/.test(row.checksum)
+          );
+        }),
+      "Histórico de migrations ou checksums SHA-256 não corresponde aos arquivos versionados."
     );
 
     const authTables = await client.query<{ table_name: string }>(
