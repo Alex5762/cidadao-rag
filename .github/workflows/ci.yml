@@ -194,11 +194,24 @@ jobs:
           INSERT INTO "auth"."user" ("id", "name", "email", "emailVerified")
           VALUES ('schema-ci-smoke', 'Schema CI', 'schema-ci@example.test', false);
 
-          DO $$
+          DO $
+          DECLARE
+            allowed_tier text;
           BEGIN
             IF (SELECT "accessTier" FROM "auth"."user" WHERE "id" = 'schema-ci-smoke') <> 'visitante' THEN
               RAISE EXCEPTION 'accessTier não recebeu default visitante';
             END IF;
+
+            FOREACH allowed_tier IN ARRAY ARRAY['visitante', 'assinante', 'admin']
+            LOOP
+              UPDATE "auth"."user"
+              SET "accessTier" = allowed_tier
+              WHERE "id" = 'schema-ci-smoke';
+
+              IF (SELECT "accessTier" FROM "auth"."user" WHERE "id" = 'schema-ci-smoke') <> allowed_tier THEN
+                RAISE EXCEPTION 'CHECK de accessTier rejeitou valor permitido: %', allowed_tier;
+              END IF;
+            END LOOP;
 
             BEGIN
               UPDATE "auth"."user"
@@ -209,7 +222,7 @@ jobs:
               NULL;
             END;
           END
-          $$;
+          $;
 
           DELETE FROM "auth"."user" WHERE "id" = 'schema-ci-smoke';
           SQL
