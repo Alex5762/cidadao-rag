@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Client } from "pg";
 import { withTransaction } from "./transaction";
 
-const MIGRATION_FILENAME = /^(\\d{4})_([a-z0-9]+(?:_[a-z0-9]+)*)\\.sql$/;
+const MIGRATION_FILENAME = /^(\d{4})_([a-z0-9]+(?:_[a-z0-9]+)*)\.sql$/;
 const MIGRATION_LOCK_ID = "76120420261130";
 
 export interface DatabaseMigration {
@@ -26,7 +26,7 @@ export interface MigrationRunResult {
 }
 
 function normalizeSql(sql: string): string {
-  return sql.replace(/\\r\\n/g, "\\n");
+  return sql.replace(/\r\n/g, "\n");
 }
 
 export function migrationChecksum(sql: string): string {
@@ -42,9 +42,7 @@ export async function loadMigrations(directory: string): Promise<DatabaseMigrati
   const migrations = filenames.map((filename) => {
     const match = MIGRATION_FILENAME.exec(filename);
     if (!match) {
-      throw new Error(
-        `nome de migration inválido: ${filename}; use NNNN_descricao.sql`
-      );
+      throw new Error("nome de migration inválido: " + filename + "; use NNNN_descricao.sql");
     }
     return { filename, version: match[1] };
   });
@@ -53,18 +51,18 @@ export async function loadMigrations(directory: string): Promise<DatabaseMigrati
 
   for (let index = 1; index < migrations.length; index++) {
     if (migrations[index - 1].version === migrations[index].version) {
-      throw new Error(`versão de migration duplicada: ${migrations[index].version}`);
+      throw new Error("versão de migration duplicada: " + migrations[index].version);
     }
   }
 
   if (migrations.length === 0) {
-    throw new Error(`nenhuma migration SQL encontrada em ${directory}`);
+    throw new Error("nenhuma migration SQL encontrada em " + directory);
   }
 
   return Promise.all(
     migrations.map(async ({ filename, version }) => {
       const sql = await readFile(join(directory, filename), "utf-8");
-      if (!sql.trim()) throw new Error(`migration vazia: ${filename}`);
+      if (!sql.trim()) throw new Error("migration vazia: " + filename);
       return { filename, version, sql, checksum: migrationChecksum(sql) };
     })
   );
@@ -80,17 +78,19 @@ export function validateMigrationHistory(
     const migration = available.get(record.version);
     if (!migration) {
       throw new Error(
-        `migration ${record.version} consta no banco, mas não existe no repositório`
+        "migration " + record.version + " consta no banco, mas não existe no repositório"
       );
     }
     if (record.filename !== migration.filename) {
       throw new Error(
-        `nome da migration ${record.version} foi alterado: banco=${record.filename}, repo=${migration.filename}`
+        "nome da migration " + record.version + " foi alterado: banco=" +
+        record.filename + ", repo=" + migration.filename
       );
     }
     if (record.checksum !== migration.checksum) {
       throw new Error(
-        `migration ${record.version} foi modificada após aplicação; crie uma nova migration em vez de editar a existente`
+        "migration " + record.version +
+        " foi modificada após aplicação; crie uma nova migration em vez de editar a existente"
       );
     }
   }
@@ -135,8 +135,7 @@ export async function runMigrations(
         // SQL de migration é versionado e confiável; não recebe interpolação de parâmetros.
         await client.query(migration.sql);
         await client.query(
-          `INSERT INTO schema_migrations (version, filename, checksum)
-           VALUES ($1, $2, $3)`,
+          "INSERT INTO schema_migrations (version, filename, checksum) VALUES ($1, $2, $3)",
           [migration.version, migration.filename, migration.checksum]
         );
       });
