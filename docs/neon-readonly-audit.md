@@ -49,7 +49,7 @@ Não configure esse segredo com uma URL do usuário proprietário, nem copie os 
 3. Marque `confirm_read_only` somente depois de conferir que o secret usa a role dedicada.
 4. Consulte o artefato `neon-readonly-schema-audit`.
 
-O workflow não roda em push nem em pull request. O script valida que o hostname pertence ao Neon, rejeita parâmetros que possam redirecionar a conexão e abre uma transação PostgreSQL `BEGIN READ ONLY`. Também interrompe a auditoria se a role tiver privilégios de escrita ou propriedade sobre os schemas/tabelas de aplicação.
+O workflow não roda em push nem em pull request. O script valida que o hostname pertence ao Neon, rejeita parâmetros que possam redirecionar a conexão e abre uma transação PostgreSQL `BEGIN READ ONLY`. Também interrompe a auditoria se a role tiver memberships herdadas, privilégios de criação, propriedade ou permissões de escrita em tabelas, views, foreign tables, sequences ou triggers dos schemas de aplicação.
 
 ## O que o relatório contém
 
