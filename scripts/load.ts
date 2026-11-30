@@ -17,6 +17,7 @@ import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
 import { withTransaction } from "../src/lib/transaction";
 import { updateChunkTierIfChanged } from "../src/lib/chunk-tier";
 import { assertEmbeddingsComplete, type EmbeddingStopReason } from "../src/lib/embedding-progress";
+import { validateEmbeddingBatch } from "../src/lib/embedding-validation";
 import {
   CURRENT_EMBEDDING_FINGERPRINT,
   CURRENT_EMBEDDING_PROFILE,
@@ -108,11 +109,12 @@ async function embedBatch(texts: string[], deadline: number): Promise<number[][]
     if (!res.ok) {
       throw new Error(`Gemini embeddings HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     }
-    const json = (await res.json()) as { embeddings: { values: number[] }[] };
-    if (json.embeddings.length !== texts.length) {
-      throw new Error("Gemini devolveu contagem de embeddings inconsistente");
+    const json: unknown = await res.json();
+    if (json === null || typeof json !== "object" || !("embeddings" in json)) {
+      throw new Error("Gemini devolveu resposta de embeddings em formato inválido");
     }
-    return json.embeddings.map((e) => e.values);
+    const embeddings = (json as { embeddings?: unknown }).embeddings;
+    return validateEmbeddingBatch(embeddings, texts.length, EMBED_DIM);
   }
   throw new Error("Gemini embeddings: rate limit persistente");
 }
@@ -291,19 +293,22 @@ async function main() {
         }
         throw err;
       }
-      for (let j = 0; j < batch.length; j++) {
-        await client.query(
-          `UPDATE trechos
-           SET embedding = $1::vector, embedding_model = $2, embedding_fingerprint = $3
-           WHERE id = $4`,
-          [
-            toVectorSql(vectors[j]),
-            EMBED_MODEL,
-            CURRENT_EMBEDDING_FINGERPRINT,
-            batch[j].trechoId,
-          ]
-        );
-      }
+      // A resposta inteira já foi validada; grava o lote de forma atômica.
+      await withTransaction(client, async () => {
+        for (let j = 0; j < batch.length; j++) {
+          await client.query(
+            `UPDATE trechos
+             SET embedding = $1::vector, embedding_model = $2, embedding_fingerprint = $3
+             WHERE id = $4`,
+            [
+              toVectorSql(vectors[j]),
+              EMBED_MODEL,
+              CURRENT_EMBEDDING_FINGERPRINT,
+              batch[j].trechoId,
+            ]
+          );
+        }
+      });
       done += batch.length;
       process.stdout.write(`\rembeddings: ${done}/${pendentes.length}`);
       await new Promise((r) => setTimeout(r, 400)); // respiro de cota free tier
