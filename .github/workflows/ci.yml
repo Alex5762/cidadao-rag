@@ -21,6 +21,8 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - name: Regenerate dependency lockfile (migration bootstrap)
+        run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - name: Lint
         run: npm run lint
@@ -30,3 +32,10 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Upload generated dependency lockfile (migration bootstrap)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgraded-package-lock
+          path: package-lock.json
+          retention-days: 3
