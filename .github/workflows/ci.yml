@@ -194,7 +194,7 @@ jobs:
           INSERT INTO "auth"."user" ("id", "name", "email", "emailVerified")
           VALUES ('schema-ci-smoke', 'Schema CI', 'schema-ci@example.test', false);
 
-          DO $
+          DO $$
           DECLARE
             allowed_tier text;
           BEGIN
@@ -222,7 +222,7 @@ jobs:
               NULL;
             END;
           END
-          $;
+          $$;
 
           DELETE FROM "auth"."user" WHERE "id" = 'schema-ci-smoke';
           SQL
