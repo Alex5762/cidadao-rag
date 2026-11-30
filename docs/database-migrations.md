@@ -14,13 +14,15 @@ O diretório `db/migrations/` é a fonte de verdade do esquema. Cada arquivo rec
 
 `npm run migrate` aplica migrations sem executar ingestão ou gerar embeddings. Usa `DATABASE_URL_DIRECT` preferencialmente; se ausente, aceita `DATABASE_URL` e emite um aviso. A conexão do comando exige TLS com validação de certificado.
 
-`npm run load` também executa o runner antes de inserir documentos e embeddings. Portanto, uma futura execução do workflow de ingestão aplicará as migrations ainda pendentes.
+`npm run load` também executa o runner antes de inserir documentos e embeddings. Portanto, uma execução autorizada de carga aplicará as migrations ainda pendentes.
 
 ## Proteção da carga automática no Neon
 
-O passo de carga do workflow exige a variável de repositório `ENABLE_NEON_LOAD` com o valor exato `true`, além de uma ingestão concluída sem erros. Sem essa variável, ou com qualquer outro valor, o workflow pode coletar e publicar o artefato do corpus, mas não executa `npm run load` nem aplica migrations no Neon.
+O workflow agendado coleta as fontes e publica o artefato do corpus, mas nunca executa a etapa de carga no Neon. A execução manual também deixa essa etapa desabilitada por padrão.
 
-Durante a auditoria, mantenha essa variável ausente ou desabilitada. Na etapa operacional final, a carga só deve ser habilitada depois de confirmar o banco de destino, realizar backup e revisar as migrations pendentes. O comando manual `npm run load` continua sendo uma operação separada e não é bloqueado por essa variável.
+Para autorizar uma carga manual, é necessário marcar explicitamente a opção `enable_neon_load` no acionamento do workflow. Sem essa confirmação, o passo de carga é ignorado. A autorização vale somente para aquela execução; não habilita as próximas execuções agendadas ou manuais.
+
+Durante a auditoria, mantenha a opção desmarcada. Na etapa operacional final, uma execução só deve ser autorizada depois de confirmar o banco de destino, realizar backup e revisar as migrations pendentes. O comando `npm run load` executado diretamente fora desse workflow continua sendo uma operação separada e exige cuidado operacional equivalente.
 
 ## Como criar a próxima migration
 
