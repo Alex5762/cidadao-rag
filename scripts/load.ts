@@ -137,7 +137,10 @@ async function main() {
   try {
     // 1. Schema (idempotente)
     const schema = readFileSync(join(process.cwd(), "db", "schema.sql"), "utf-8");
-    await cl    // 2. Upsert atômico de cada documento e suas seções.
+    await client.query(schema);
+    console.log("schema: aplicado");
+
+    // 2. Upsert atômico de cada documento e suas seções.
     let novos = 0,
       alterados = 0,
       iguais = 0,
