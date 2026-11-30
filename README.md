@@ -51,7 +51,7 @@ npm run migrate  # aplica migrations no banco configurado
 
 O histórico, as regras de versionamento e a adoção da baseline estão em [`docs/database-migrations.md`](docs/database-migrations.md). O comando `npm run load` também aplica migrations pendentes antes da ingestão.
 
-Na Fase 2+, variáveis de ambiente em `.env.local` (nunca versionadas): `DATABASE_URL` (Neon) e `GEMINI_API_KEY`.
+Variáveis de ambiente ficam em `.env.local` (nunca versionado); use `.env.example` como referência. Incluem `DATABASE_URL` (Neon), `DATABASE_URL_DIRECT`, `GEMINI_API_KEY`, `BETTER_AUTH_URL` e `BETTER_AUTH_SECRET`. O Better Auth já está configurado no servidor, mas cadastro e login por e-mail/senha permanecem desativados até a verificação de e-mail ser implementada.
 
 ## Licença
 
