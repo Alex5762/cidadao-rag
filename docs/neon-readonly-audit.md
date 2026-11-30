@@ -4,7 +4,7 @@ Este procedimento inspeciona o estado real do banco antes de qualquer aplicaçã
 
 ## Pré-requisito obrigatório
 
-Crie uma role PostgreSQL dedicada, sem superuser, sem criação de banco/roles e sem privilégios de escrita. Não reutilize `DATABASE_URL` nem `DATABASE_URL_DIRECT` do aplicativo.
+Crie uma role PostgreSQL dedicada, sem superuser, sem criação de banco/roles, sem memberships herdadas e sem privilégios de escrita. Não reutilize `DATABASE_URL` nem `DATABASE_URL_DIRECT` do aplicativo. Para evitar problemas de escape no SQL, prefira uma senha aleatória em hexadecimal (por exemplo, gerada com `openssl rand -hex 32`).
 
 Exemplo para executar manualmente no SQL Editor do Neon, adaptando o nome do banco e substituindo a senha por um segredo aleatório forte:
 
