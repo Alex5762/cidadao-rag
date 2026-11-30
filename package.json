@@ -14,7 +14,8 @@
     "load": "tsx scripts/load.ts",
     "migrate": "tsx scripts/migrate.ts",
     "eval": "tsx scripts/eval-retrieval.ts",
-    "auth:schema:generate": "auth generate --config ./scripts/auth-schema.config.ts --output ./auth-schema-generated.sql --yes"
+    "auth:schema:generate": "auth generate --config ./scripts/auth-schema.config.ts --output ./auth-schema-generated.sql --yes",
+    "auth:migrations:verify": "tsx scripts/verify-migrations-ci.ts"
   },
   "dependencies": {
     "next": "16.4.6",
