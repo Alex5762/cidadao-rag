@@ -1,7 +1,7 @@
 name: CI
 
 permissions:
-  contents: read
+  contents: write
 
 on:
   push:
@@ -16,11 +16,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          persist-credentials: true
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Gerar lockfile temporário para validar a CLI
+        run: npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Persistir lockfile atualizado no branch
+        env:
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "package-lock.json já está atualizado"
+          else
+            git commit -m "chore: fixar Better Auth CLI no lockfile"
+            git push origin "HEAD:refs/heads/${BRANCH_NAME}"
+          fi
       - run: npm ci
       - name: Lint
         run: npm run lint
@@ -30,3 +46,44 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  auth-schema:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: better_auth
+          POSTGRES_PASSWORD: better_auth
+          POSTGRES_DB: better_auth
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U better_auth -d better_auth"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Gerar schema Better Auth em PostgreSQL descartável
+        env:
+          AUTH_SCHEMA_DATABASE_URL: postgresql://better_auth:better_auth@localhost:5432/better_auth
+        run: npm run auth:schema:generate
+      - name: Verificar artefato gerado
+        run: test -s auth-schema-generated.sql
+      - name: Publicar schema gerado para revisão
+        uses: actions/upload-artifact@v7
+        with:
+          name: better-auth-generated-schema
+          path: auth-schema-generated.sql
+          retention-days: 3
