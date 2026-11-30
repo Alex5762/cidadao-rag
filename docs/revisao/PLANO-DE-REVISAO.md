@@ -2,7 +2,7 @@
 
 > **Branch:** `review/auditoria-tecnica`  
 > **Base:** `main` em `e54701d`  
-> **Status:** Bloco 0 concluído com ressalva; Bloco 1 com inspeção estática registrada, testes de integração pendentes  
+> **Status:** Bloco 0 concluído com ressalva; inspeção estática do Bloco 1 registrada; testes de integração pendentes; Bloco 2 ainda não iniciado  
 > **Regra central:** preservar o que funciona. Não reescrever, substituir ou refatorar por preferência; qualquer mudança de código precisa de evidência, risco identificado, teste de regressão e justificativa.
 
 ## 1. Objetivo e resultado esperado
