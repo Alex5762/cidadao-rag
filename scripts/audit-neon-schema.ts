@@ -13,6 +13,7 @@ interface RoleSafety {
   can_bypass_rls: boolean;
   can_create_application_schema: boolean;
   owns_application_schema: boolean;
+  can_read_application_data: boolean;
   can_write_application_relations: boolean;
   can_write_application_sequences: boolean;
 }
@@ -85,6 +86,19 @@ async function main(): Promise<void> {
             WHERE namespace_data.nspname IN ('public', 'auth')
               AND namespace_data.nspowner = role_data.oid
           ) AS owns_application_schema,
+          EXISTS (
+            SELECT 1
+            FROM pg_class AS relation_data
+            JOIN pg_namespace AS namespace_data
+              ON namespace_data.oid = relation_data.relnamespace
+            WHERE namespace_data.nspname IN ('public', 'auth')
+              AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
+              AND NOT (
+                namespace_data.nspname = 'public'
+                AND relation_data.relname = 'schema_migrations'
+              )
+              AND has_table_privilege(current_user, relation_data.oid, 'SELECT')
+          ) AS can_read_application_data,
           EXISTS (
             SELECT 1
             FROM pg_class AS relation_data
