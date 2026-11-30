@@ -98,6 +98,7 @@ async function main(): Promise<void> {
                 OR has_table_privilege(current_user, relation_data.oid, 'UPDATE')
                 OR has_table_privilege(current_user, relation_data.oid, 'DELETE')
                 OR has_table_privilege(current_user, relation_data.oid, 'TRUNCATE')
+                OR has_table_privilege(current_user, relation_data.oid, 'TRIGGER')
               )
           ) AS can_write_application_relations,
           EXISTS (
