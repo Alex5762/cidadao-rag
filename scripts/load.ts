@@ -17,11 +17,16 @@ import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
 import { withTransaction } from "../src/lib/transaction";
 import { updateChunkTierIfChanged } from "../src/lib/chunk-tier";
 import { assertEmbeddingsComplete, type EmbeddingStopReason } from "../src/lib/embedding-progress";
+import {
+  CURRENT_EMBEDDING_FINGERPRINT,
+  CURRENT_EMBEDDING_PROFILE,
+  hasCompatibleEmbedding,
+} from "../src/lib/embedding-profile";
 
-const EMBED_MODEL = "gemini-embedding-001";
-const EMBED_DIM = 768;
+const EMBED_MODEL = CURRENT_EMBEDDING_PROFILE.model;
+const EMBED_DIM = CURRENT_EMBEDDING_PROFILE.dimensions;
 const EMBED_BATCH = 20;
-const EMBED_URL = `https://generativelanguage.googleapis.com/v1beta/models/${EMBED_MODEL}:batchEmbedContents`;
+const EMBED_URL = `https://generativelanguage.googleapis.com/${CURRENT_EMBEDDING_PROFILE.apiVersion}/models/${EMBED_MODEL}:batchEmbedContents`;
 // Budget p/ caber no timeout do Actions; o resto continua no proximo run
 // (upsert sha256 torna a carga retomável).
 const LOAD_MAX_MINUTES = Number(process.env.LOAD_MAX_MINUTES ?? 12);
@@ -72,7 +77,7 @@ async function embedBatch(texts: string[], deadline: number): Promise<number[][]
           requests: texts.map((t) => ({
             model: `models/${EMBED_MODEL}`,
             content: { parts: [{ text: t }] },
-            taskType: "RETRIEVAL_DOCUMENT",
+            taskType: CURRENT_EMBEDDING_PROFILE.taskType,
             outputDimensionality: EMBED_DIM,
           })),
         }),
@@ -147,6 +152,7 @@ async function main() {
       alterados = 0,
       iguais = 0,
       tiersAtualizados = 0,
+      embeddingsReprocessados = 0,
       removidos = 0;
     const pendentes: { trechoId: string; texto: string }[] = [];
 
@@ -156,7 +162,8 @@ async function main() {
         let novosDocumento = 0,
           alteradosDocumento = 0,
           iguaisDocumento = 0,
-          tiersAtualizadosDocumento = 0;
+          tiersAtualizadosDocumento = 0,
+          embeddingsReprocessadosDocumento = 0;
         const pendentesDocumento: { trechoId: string; texto: string }[] = [];
 
         const docRes = await client.query(
@@ -173,7 +180,7 @@ async function main() {
           const sec = doc.secoes[ordinal];
           const hash = sha256(sec.texto);
           const existing = await client.query(
-            `SELECT id, conteudo_hash, embedding, tier FROM trechos
+            `SELECT id, conteudo_hash, embedding, tier, embedding_model, embedding_fingerprint FROM trechos
              WHERE documento_id = $1 AND ordinal = $2`,
             [docId, ordinal]
           );
@@ -186,14 +193,32 @@ async function main() {
             );
             if (tierFoiAtualizado) tiersAtualizadosDocumento++;
 
-            if (!existing.rows[0].embedding) {
-              pendentesDocumento.push({
-                trechoId: existing.rows[0].id,
-                texto: sec.texto,
-              });
-            } else {
+            const embeddingAtual = {
+              embedding: existing.rows[0].embedding as unknown | null,
+              embeddingModel: (existing.rows[0].embedding_model as string | null) ?? null,
+              embeddingFingerprint:
+                (existing.rows[0].embedding_fingerprint as string | null) ?? null,
+            };
+
+            if (hasCompatibleEmbedding(embeddingAtual)) {
               iguaisDocumento++;
+              continue;
             }
+
+            if (embeddingAtual.embedding !== null && embeddingAtual.embedding !== undefined) {
+              embeddingsReprocessadosDocumento++;
+            }
+            // Nunca mantém um vetor sem identidade compatível com a configuração atual.
+            await client.query(
+              `UPDATE trechos
+               SET embedding = NULL, embedding_model = NULL, embedding_fingerprint = NULL
+               WHERE id = $1`,
+              [existing.rows[0].id]
+            );
+            pendentesDocumento.push({
+              trechoId: existing.rows[0].id,
+              texto: sec.texto,
+            });
             continue;
           }
           const upsert = await client.query(
@@ -201,7 +226,8 @@ async function main() {
              VALUES ($1, $2, $3, $4, $5::chunk_tier)
              ON CONFLICT (documento_id, ordinal) DO UPDATE
                SET texto = EXCLUDED.texto, conteudo_hash = EXCLUDED.conteudo_hash,
-                   tier = EXCLUDED.tier, embedding = NULL
+                   tier = EXCLUDED.tier, embedding = NULL,
+                   embedding_model = NULL, embedding_fingerprint = NULL
              RETURNING id`,
             [docId, ordinal, sec.texto, hash, doc.tier]
           );
@@ -222,6 +248,7 @@ async function main() {
           alterados: alteradosDocumento,
           iguais: iguaisDocumento,
           tiersAtualizados: tiersAtualizadosDocumento,
+          embeddingsReprocessados: embeddingsReprocessadosDocumento,
           removidos: removidosDocumento,
           pendentes: pendentesDocumento,
         };
@@ -232,10 +259,11 @@ async function main() {
       alterados += resultado.alterados;
       iguais += resultado.iguais;
       tiersAtualizados += resultado.tiersAtualizados;
+      embeddingsReprocessados += resultado.embeddingsReprocessados;
       removidos += resultado.removidos;
       pendentes.push(...resultado.pendentes);
     }
-    console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais, ${tiersAtualizados} tiers atualizados, ${removidos} obsoletos removidos`);
+    console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais, ${tiersAtualizados} tiers atualizados, ${embeddingsReprocessados} embeddings incompatíveis para reprocessar, ${removidos} obsoletos removidos`);
 
 
     // 3. Embeddings em lote só do que falta, até o budget de tempo.
@@ -265,8 +293,15 @@ async function main() {
       }
       for (let j = 0; j < batch.length; j++) {
         await client.query(
-          `UPDATE trechos SET embedding = $1::vector WHERE id = $2`,
-          [toVectorSql(vectors[j]), batch[j].trechoId]
+          `UPDATE trechos
+           SET embedding = $1::vector, embedding_model = $2, embedding_fingerprint = $3
+           WHERE id = $4`,
+          [
+            toVectorSql(vectors[j]),
+            EMBED_MODEL,
+            CURRENT_EMBEDDING_FINGERPRINT,
+            batch[j].trechoId,
+          ]
         );
       }
       done += batch.length;
