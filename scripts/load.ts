@@ -16,6 +16,7 @@ import type { NormalizedDoc } from "../src/lib/normalize";
 import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
 import { withTransaction } from "../src/lib/transaction";
 import { runMigrations } from "../src/lib/migrations";
+import { createSecurePostgresClient } from "../src/lib/secure-postgres";
 import { updateChunkTierIfChanged } from "../src/lib/chunk-tier";
 import { assertEmbeddingsComplete, type EmbeddingStopReason } from "../src/lib/embedding-progress";
 import { parseGeminiEmbeddingResponse } from "../src/lib/embedding-validation";
@@ -44,26 +45,18 @@ function sha256(text: string): string {
 }
 
 async function connect(url: string): Promise<pg.Client> {
-  const attempts: Array<pg.ClientConfig["ssl"]> = [
-    { rejectUnauthorized: true },
-    false, // fallback p/ cadeia de cert da Neon em alguns clientes Node
-  ];
-  let lastErr: unknown;
-  for (const ssl of attempts) {
-    const client = new pg.Client({ connectionString: url, ssl });
+  const client = createSecurePostgresClient(url);
+  try {
+    await client.connect();
+    return client;
+  } catch (error) {
     try {
-      await client.connect();
-      return client;
-    } catch (err) {
-      lastErr = err;
-      try {
-        await client.end();
-      } catch {
-        /* já encerrado */
-      }
+      await client.end();
+    } catch {
+      /* conexão já encerrada ou não estabelecida */
     }
+    throw error;
   }
-  throw lastErr;
 }
 
 async function embedBatch(texts: string[], deadline: number): Promise<number[][]> {
