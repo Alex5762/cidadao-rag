@@ -54,19 +54,13 @@ async function main() {
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l) as GoldenCase);
 
-  const tiersPapel: Record<string, string[]> = {
-    visitante: ["visitante"],
-    assinante: ["visitante", "assinante"],
-    admin: ["visitante", "assinante", "admin"],
-  };
-
   const client = await connect();
   const rowsOut: string[] = [];
   const results: { pergunta: string; rank: number }[] = [];
   let leaksTotal = 0;
 
   for (const c of cases) {
-    const sql = lexicalSearchSql(tiersPapel[c.papel] ?? ["visitante"]);
+    const sql = lexicalSearchSql(c.papel);
     const res = await client.query(sql, [buildTsQuery(c.pergunta), topK]);
     let rank = 0;
     for (let i = 0; i < res.rows.length; i++) {
