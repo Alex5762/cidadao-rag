@@ -4,7 +4,7 @@ Este procedimento inspeciona o estado real do banco antes de qualquer aplicaçã
 
 ## Pré-requisito obrigatório
 
-Crie uma role PostgreSQL dedicada, sem superuser, sem criação de banco/roles, sem memberships herdadas e sem privilégios de escrita. Não reutilize `DATABASE_URL` nem `DATABASE_URL_DIRECT` do aplicativo. Para evitar problemas de escape no SQL, prefira uma senha aleatória em hexadecimal (por exemplo, gerada com `openssl rand -hex 32`).
+Crie uma role PostgreSQL dedicada, sem superuser, sem criação de banco/roles, sem memberships herdadas e sem privilégios de escrita ou leitura de dados da aplicação. Não reutilize `DATABASE_URL` nem `DATABASE_URL_DIRECT` do aplicativo. Para evitar problemas de escape no SQL, prefira uma senha aleatória em hexadecimal (por exemplo, gerada com `openssl rand -hex 32`).
 
 Exemplo para executar manualmente no SQL Editor do Neon, adaptando o nome do banco e substituindo a senha por um segredo aleatório forte:
 
@@ -22,16 +22,26 @@ CREATE ROLE cidadao_rag_auditor
 
 GRANT CONNECT ON DATABASE SEU_BANCO TO cidadao_rag_auditor;
 GRANT USAGE ON SCHEMA public TO cidadao_rag_auditor;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO cidadao_rag_auditor;
 
-DO $$
+-- Remova qualquer leitura ampla que possa ter sido concedida anteriormente.
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM cidadao_rag_auditor;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM cidadao_rag_auditor;
+
+DO $
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'auth') THEN
     GRANT USAGE ON SCHEMA auth TO cidadao_rag_auditor;
-    GRANT SELECT ON ALL TABLES IN SCHEMA auth TO cidadao_rag_auditor;
+    REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA auth FROM cidadao_rag_auditor;
+    REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA auth FROM cidadao_rag_auditor;
+  END IF;
+
+  -- O histórico contém somente metadados de migrations; é a única tabela
+  -- da aplicação cujo conteúdo a role precisa ler.
+  IF to_regclass('public.schema_migrations') IS NOT NULL THEN
+    GRANT SELECT ON public.schema_migrations TO cidadao_rag_auditor;
   END IF;
 END
-$$;
+$;
 ```
 
 Execute essa configuração com uma conta administrativa do Neon. Não compartilhe a senha no chat, em commits ou em arquivos do repositório.
@@ -60,7 +70,7 @@ O workflow não roda em push nem em pull request. O script valida que o hostname
 - Extensões instaladas, incluindo pgvector.
 - Histórico `public.schema_migrations`, se existir.
 
-O relatório não consulta linhas de usuários, documentos, sessões, tokens ou embeddings. Também não inclui URL, senha ou outros parâmetros secretos da conexão.
+O relatório não consulta linhas de usuários, documentos, sessões, tokens ou embeddings. A role não recebe SELECT nas tabelas da aplicação; apenas lê o catálogo do PostgreSQL e, se existir, o conteúdo restrito de `public.schema_migrations`. Também não inclui URL, senha ou outros parâmetros secretos da conexão.
 
 ## Próxima decisão
 
