@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import pg from "pg";
+import { createSecurePostgresClient } from "../src/lib/secure-postgres";
 import { runMigrations } from "../src/lib/migrations";
 
 const DIRECT = process.env.DATABASE_URL_DIRECT || "";
@@ -16,10 +17,7 @@ async function main(): Promise<void> {
     console.warn("AVISO: DATABASE_URL_DIRECT ausente; usando DATABASE_URL para DDL.");
   }
 
-  const client = new pg.Client({
-    connectionString: DB_URL,
-    ssl: { rejectUnauthorized: true },
-  });
+  const client = createSecurePostgresClient(DB_URL);
   let connected = false;
 
   try {
