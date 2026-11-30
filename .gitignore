@@ -4,9 +4,15 @@ out/
 dist/
 coverage/
 
-# segredos e ambiente local
+# arquivos de ambiente e segredos locais
 .env
-.env*.local
+.env.*
+.envrc
+.envrc.*
+!.env.example
+!.env.*.example
+
+# certificados privados
 *.pem
 
 # next
