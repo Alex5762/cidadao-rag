@@ -29,7 +29,7 @@ const LEIS_PLANALTO: { slug: string; titulo: string; uri: string }[] = [
 
 const CAMARA_URI = "https://dadosabertos.camara.leg.br/api/v2/proposicoes";
 const IBGE_BASE = "https://servicodados.ibge.gov.br/api/v3/agregados";
-const IBGE_AGREGADO = 7062; // IPCA15
+const IBGE_AGGREGADO = 7062; // IPCA15
 const IBGE_VARIAVEIS = [355, 1120]; // variação mensal; acumulado 12 meses
 const IBGE_VARIAVEL_NOMES: Record<number, string> = {
   355: "IPCA15 - Variação mensal",
@@ -195,18 +195,18 @@ interface IbgeApiRow {
 }
 
 async function latestPeriodo(): Promise<string> {
-  const res = await fetchWithRetry(`${IBGE_BASE}/${IBGE_AGREGADO}/periodos`);
+  const res = await fetchWithRetry(`${IBGE_BASE}/${IBGE_AGGREGADO}/periodos`);
   const periodos = (await res.json()) as { id: string }[];
   return periodos[periodos.length - 1].id;
 }
 
 async function ingestIbge(): Promise<NormalizedDoc[]> {
   const periodo = await latestPeriodo();
-  process.stdout.write(`  ibge: agregado ${IBGE_AGREGADO} periodo ${periodo}...`);
+  process.stdout.write(`  ibge: agregado ${IBGE_AGGREGADO} periodo ${periodo}...`);
   const rows: IbgeSerieRow[] = [];
   for (const variavelId of IBGE_VARIAVEIS) {
     const url =
-      `${IBGE_BASE}/${IBGE_AGREGADO}/periodos/${periodo}/variaveis/${variavelId}` +
+      `${IBGE_BASE}/${IBGE_AGGREGADO}/periodos/${periodo}/variaveis/${variavelId}` +
       `?regiao=N1@1&classificacao_n10[0]=1`;
     const res = await fetchWithRetry(url);
     const data = (await res.json()) as IbgeApiRow[];
@@ -224,7 +224,7 @@ async function ingestIbge(): Promise<NormalizedDoc[]> {
   }
   const docs = buildIbgeDocs(
     {
-      id: IBGE_AGREGADO,
+      id: IBGE_AGGREGADO,
       nome: "IPCA15",
       pesquisa: "IPCA15",
       assunto: "Índices de preços",
