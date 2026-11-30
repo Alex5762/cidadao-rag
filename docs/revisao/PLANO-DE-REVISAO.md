@@ -2,7 +2,7 @@
 
 > **Branch:** `review/auditoria-tecnica`  
 > **Base:** `main` em `e54701d`  
-> **Status:** Bloco 0 concluído com ressalva; Blocos 1–3 com inspeção estática registrada; testes de integração, consulta read-only ao Neon e validação local pendentes  
+> **Status:** Bloco 0 concluído com ressalva; Blocos 1–4 com inspeção estática registrada; testes de integração, consulta read-only ao Neon e validação local pendentes  
 > **Regra central:** preservar o que funciona. Não reescrever, substituir ou refatorar por preferência; qualquer mudança de código precisa de evidência, risco identificado, teste de regressão e justificativa.
 
 ## 1. Objetivo e resultado esperado
@@ -297,7 +297,7 @@ Os blocos podem ter inspeções em paralelo, mas não liberar um bloco dependent
 - [ ] Bloco 1 — arquitetura e segurança (inspeção estática registrada em `BLOCO-01-SEGURANCA.md`; integração/testes pendentes)
 - [ ] Bloco 2 — ingestão e integridade do corpus (inspeção estática/logs registrada em `BLOCO-02-INGESTAO.md`; diagnóstico read-only e testes pendentes)
 - [ ] Bloco 3 — banco e embeddings (inspeção estática registrada em `BLOCO-03-BANCO-EMBEDDINGS.md`; diagnóstico read-only e testes pendentes)
-- [ ] Bloco 4 — retrieval e avaliação
+- [ ] Bloco 4 — retrieval e avaliação (inspeção estática registrada em `BLOCO-04-RETRIEVAL-E-EVALS.md`; testes experimentais pendentes)
 - [ ] Bloco 5 — geração e citações
 - [ ] Bloco 6 — produto, custo e operação
 - [ ] Bloco 7 — fechamento e decisão de liberação
