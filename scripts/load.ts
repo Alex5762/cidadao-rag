@@ -220,7 +220,6 @@ async function main() {
     }
     console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais, ${removidos} obsoletos removidos`);
 
-s, ${iguais} iguais, ${removidos} obsoletos removidos`);
 
     // 3. Embeddings em lote só do que falta, até o budget de tempo.
     let done = 0;
