@@ -5,8 +5,10 @@ import { assertNeonReadOnlyAuditTarget } from "../src/lib/neon-audit-target";
 
 interface RoleSafety {
   is_superuser: boolean;
-  can_create_database: boolean;
+  role_can_create_databases: boolean;
+  can_create_database_objects: boolean;
   can_create_roles: boolean;
+  has_role_memberships: boolean;
   can_replicate: boolean;
   can_bypass_rls: boolean;
   can_create_application_schema: boolean;
@@ -61,8 +63,13 @@ async function main(): Promise<void> {
       const roleResult = await client.query<RoleSafety>(`
         SELECT
           role_data.rolsuper AS is_superuser,
-          role_data.rolcreatedb AS can_create_database,
+          role_data.rolcreatedb AS role_can_create_databases,
           role_data.rolcreaterole AS can_create_roles,
+          EXISTS (
+            SELECT 1
+            FROM pg_auth_members AS membership
+            WHERE membership.member = role_data.oid
+          ) AS has_role_memberships,
           role_data.rolreplication AS can_replicate,
           role_data.rolbypassrls AS can_bypass_rls,
           EXISTS (
@@ -92,7 +99,7 @@ async function main(): Promise<void> {
                 OR has_table_privilege(current_user, relation_data.oid, 'TRUNCATE')
               )
           ) AS can_write_application_tables,
-          has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database
+          has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database_objects
         FROM pg_roles AS role_data
         WHERE role_data.rolname = current_user
       `);
