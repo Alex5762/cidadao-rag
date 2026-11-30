@@ -19,7 +19,7 @@ Assistentes de IA sobre conhecimento público quase sempre tratam o LLM como cai
 ## Arquitetura (alvo)
 
 ```
-Next.js 14 · TypeScript · Tailwind ──────────── Vercel
+Next.js 16 · TypeScript · Tailwind ──────────── Vercel
    └ Postgres + pgvector (Neon)
        BM25 (tsvector) ⊕ denso (cosine) → RRF → rerank
        WHERE tier <= papel-do_usuario    ← fronteira de segurança
@@ -39,8 +39,10 @@ Decisões registradas em `docs/ADR/` (a partir da Fase 2).
 
 ## Como rodar
 
+Requer Node.js 26 (Active LTS). A versão está fixada em `.nvmrc` e é usada pelos workflows do GitHub Actions.
+
 ```bash
-npm install
+npm ci
 npm run dev      # http://localhost:3000
 npm test         # testes unitários da lógica de domínio
 npm run typecheck
