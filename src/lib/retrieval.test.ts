@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildTsQuery,
   lexicalSearchSql,
+  vectorSearchSql,
   mrr,
   recallAtK,
   tierLeaks,
@@ -35,14 +36,24 @@ describe("buildTsQuery", () => {
 });
 
 describe("lexicalSearchSql", () => {
-  it("filtra tier por allowlist validada", () => {
-    const sql = lexicalSearchSql(["visitante"]);
+  it("deriva apenas o tier público para visitante", () => {
+    const sql = lexicalSearchSql("visitante");
     expect(sql).toContain("tier::text IN ('visitante')");
     expect(sql).toContain("ts_rank");
   });
 
-  it("rejeita tier inválido (nao injeta SQL)", () => {
-    expect(() => lexicalSearchSql(["visitante' OR 1=1 --"])).toThrow();
+  it("inclui tiers públicos e de assinante para assinante", () => {
+    const sql = lexicalSearchSql("assinante");
+    expect(sql).toContain("tier::text IN ('visitante', 'assinante')");
+  });
+
+  it("inclui todos os tiers conhecidos para admin", () => {
+    const sql = lexicalSearchSql("admin");
+    expect(sql).toContain("tier::text IN ('visitante', 'assinante', 'admin')");
+  });
+
+  it("rejeita papel inválido antes de montar SQL", () => {
+    expect(() => lexicalSearchSql("visitante' OR 1=1 --")).toThrow();
   });
 
   it.each([
@@ -52,8 +63,20 @@ describe("lexicalSearchSql", () => {
     "__proto__",
     "hasOwnProperty",
     "isPrototypeOf",
-  ])("rejeita chave herdada %s antes de montar SQL", (tier) => {
-    expect(() => lexicalSearchSql([tier])).toThrow("tier desconhecido");
+  ])("rejeita chave herdada %s antes de montar SQL", (role) => {
+    expect(() => lexicalSearchSql(role)).toThrow("tier desconhecido");
+  });
+});
+
+describe("vectorSearchSql", () => {
+  it("deriva os tiers permitidos a partir do papel", () => {
+    const sql = vectorSearchSql("assinante");
+    expect(sql).toContain("tier::text IN ('visitante', 'assinante')");
+    expect(sql).toContain("embedding <=> $1::vector");
+  });
+
+  it("rejeita papel inválido antes de montar SQL", () => {
+    expect(() => vectorSearchSql("superadmin")).toThrow("tier desconhecido");
   });
 });
 
