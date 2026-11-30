@@ -69,6 +69,20 @@ Também foi confirmado que os scripts de carga e avaliação tentam uma segunda 
 - **Teste de regressão exigido:** conferir que CI/Eval/Ingest continuam funcionando com permissões mínimas.
 - **Risco residual:** confirmar se algum workflow de futuro precisa publicar releases, comentar PRs ou atualizar arquivos antes de adicionar permissões de escrita.
 
+
+### SEC-05 — Validação de tier aceita chaves herdadas de Object.prototype
+
+- **Severidade:** Média — falha no contrato de validação fail-closed; sem evidência de escalada de privilégio.
+- **Status:** Comportamento reproduzido em JavaScript e confirmado pela forma de acesso no código.
+- **Evidências:**
+  - `src/lib/permissions.ts`, linhas 1–13: `TIER_RANK` é um objeto literal e `tierRank` consulta `TIER_RANK[tier]`, considerando inválida somente a chave cujo resultado é `undefined`.
+  - `src/lib/retrieval.ts`, linhas 3–15: `tierRankOf` repete o padrão.
+  - Em objetos JavaScript comuns, propriedades herdadas como `constructor`, `toString`, `valueOf` e `__proto__` são encontradas nessa consulta, mesmo não sendo tiers declarados. O comportamento foi reproduzido com Node usando o mesmo formato de objeto.
+- **Impacto:** entradas que não são tiers válidos podem passar pela etapa de validação. Na lógica de comparação, os valores herdados não se comportam como números; o caminho pode negar todos os trechos ou gerar `tier IN ()` em `buildVisibilityClause`, causando consulta inválida. Não foi demonstrado acesso indevido a conteúdo.
+- **Correção mínima futura:** validar presença de chave própria usando `Object.hasOwn(TIER_RANK, tier)` antes de retornar o rank, ou usar estrutura sem protótipo/Map. Repetir a mesma regra em `permissions.ts` e `retrieval.ts`, idealmente evitando a duplicação da tabela de tiers.
+- **Teste de regressão exigido:** `constructor`, `toString`, `valueOf`, `__proto__` e qualquer tier desconhecido devem lançar erro; somente `visitante`, `assinante` e `admin` devem ser aceitos.
+- **Risco residual:** até a correção, não usar valores de tier fornecidos por cliente nem assumir que qualquer valor não rejeitado já foi autenticado.
+
 ## 3. Testes unitários existentes e limite de cobertura
 
 Os testes de `permissions.ts` cobrem:
