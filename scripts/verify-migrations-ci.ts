@@ -16,6 +16,11 @@ async function main(): Promise<void> {
   // A validação limita este cliente ao PostgreSQL descartável em loopback.
   // TLS fica desativado apenas neste serviço local e efêmero do GitHub Actions.
   const connectionString = assertLocalAuthSchemaDatabaseUrl(rawDatabaseUrl);
+  const databaseUrl = new URL(connectionString);
+  if (databaseUrl.pathname !== "/auth_migration_test" || databaseUrl.search || databaseUrl.hash) {
+    throw new Error("O runner de teste só pode usar o banco local auth_migration_test, sem parâmetros extras.");
+  }
+
   const client = new Client({
     connectionString,
     ssl: false,
