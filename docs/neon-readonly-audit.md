@@ -1,0 +1,67 @@
+# Auditoria somente leitura do Neon
+
+Este procedimento inspeciona o estado real do banco antes de qualquer aplicação de migration. Ele não executa DDL, DML, migrations, ingestão ou embeddings.
+
+## Pré-requisito obrigatório
+
+Crie uma role PostgreSQL dedicada, sem superuser, sem criação de banco/roles e sem privilégios de escrita. Não reutilize `DATABASE_URL` nem `DATABASE_URL_DIRECT` do aplicativo.
+
+Exemplo para executar manualmente no SQL Editor do Neon, adaptando o nome do banco e substituindo a senha por um segredo aleatório forte:
+
+```sql
+CREATE ROLE cidadao_rag_auditor
+  LOGIN
+  PASSWORD 'SUBSTITUA_POR_UM_SEGREDO_ALEATORIO'
+  NOSUPERUSER
+  NOCREATEDB
+  NOCREATEROLE
+  NOINHERIT
+  NOREPLICATION
+  NOBYPASSRLS
+  CONNECTION LIMIT 3;
+
+GRANT CONNECT ON DATABASE SEU_BANCO TO cidadao_rag_auditor;
+GRANT USAGE ON SCHEMA public TO cidadao_rag_auditor;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO cidadao_rag_auditor;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'auth') THEN
+    GRANT USAGE ON SCHEMA auth TO cidadao_rag_auditor;
+    GRANT SELECT ON ALL TABLES IN SCHEMA auth TO cidadao_rag_auditor;
+  END IF;
+END
+$$;
+```
+
+Execute essa configuração com uma conta administrativa do Neon. Não compartilhe a senha no chat, em commits ou em arquivos do repositório.
+
+## Configurar o GitHub
+
+Cadastre um secret de Actions chamado `NEON_AUDIT_DATABASE_URL`, contendo a URL de conexão do Neon para a role `cidadao_rag_auditor`. A URL pode usar `sslmode=require`; o cliente do projeto força validação do certificado TLS.
+
+Não configure esse segredo com uma URL do usuário proprietário, nem copie os segredos `DATABASE_URL` / `DATABASE_URL_DIRECT`.
+
+## Executar
+
+1. Abra **Actions → Neon Read-only Audit**.
+2. Selecione **Run workflow**.
+3. Marque `confirm_read_only` somente depois de conferir que o secret usa a role dedicada.
+4. Consulte o artefato `neon-readonly-schema-audit`.
+
+O workflow não roda em push nem em pull request. O script valida que o hostname pertence ao Neon, rejeita parâmetros que possam redirecionar a conexão e abre uma transação PostgreSQL `BEGIN READ ONLY`. Também interrompe a auditoria se a role tiver privilégios de escrita ou propriedade sobre os schemas/tabelas de aplicação.
+
+## O que o relatório contém
+
+- Versão do PostgreSQL, database e role usados.
+- Schemas `public` e `auth` existentes.
+- Nomes de tabelas, colunas e tipos.
+- Constraints e índices.
+- Extensões instaladas, incluindo pgvector.
+- Histórico `public.schema_migrations`, se existir.
+
+O relatório não consulta linhas de usuários, documentos, sessões, tokens ou embeddings. Também não inclui URL, senha ou outros parâmetros secretos da conexão.
+
+## Próxima decisão
+
+Compare a presença das tabelas e extensões com `db/migrations/0001_initial_schema.sql` e `db/migrations/0002_better_auth_schema.sql`. Identifique se a baseline já foi registrada e se os checksums coincidem. Só depois dessa revisão será preparada uma operação de adoção/aplicação, com backup e plano de rollback; esta auditoria não aplica nada.
