@@ -1,16 +1,4 @@
-import type { Tier } from "./types";
-
-const TIER_RANK: Record<Tier, number> = {
-  visitante: 0,
-  assinante: 1,
-  admin: 2,
-};
-
-export function tierRankOf(tier: string): number {
-  const r = TIER_RANK[tier as Tier];
-  if (r === undefined) throw new Error(`tier desconhecido: ${tier}`);
-  return r;
-}
+import { tierRank as tierRankOf } from "./permissions";
 
 /**
  * Converte pergunta de linguagem natural em expressão tsquery OR.
