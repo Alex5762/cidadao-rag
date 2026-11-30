@@ -17,7 +17,7 @@ import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
 import { withTransaction } from "../src/lib/transaction";
 import { updateChunkTierIfChanged } from "../src/lib/chunk-tier";
 import { assertEmbeddingsComplete, type EmbeddingStopReason } from "../src/lib/embedding-progress";
-import { validateEmbeddingBatch } from "../src/lib/embedding-validation";
+import { parseGeminiEmbeddingResponse } from "../src/lib/embedding-validation";
 import {
   CURRENT_EMBEDDING_FINGERPRINT,
   CURRENT_EMBEDDING_PROFILE,
@@ -110,11 +110,7 @@ async function embedBatch(texts: string[], deadline: number): Promise<number[][]
       throw new Error(`Gemini embeddings HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     }
     const json: unknown = await res.json();
-    if (json === null || typeof json !== "object" || !("embeddings" in json)) {
-      throw new Error("Gemini devolveu resposta de embeddings em formato inválido");
-    }
-    const embeddings = (json as { embeddings?: unknown }).embeddings;
-    return validateEmbeddingBatch(embeddings, texts.length, EMBED_DIM);
+    return parseGeminiEmbeddingResponse(json, texts.length, EMBED_DIM);
   }
   throw new Error("Gemini embeddings: rate limit persistente");
 }
