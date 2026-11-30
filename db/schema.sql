@@ -27,8 +27,25 @@ CREATE TABLE IF NOT EXISTS trechos (
                 ) STORED,
   -- Denso (Fase 2b) — dimensão conforme modelo de embedding escolhido
   embedding     vector(768),
+  embedding_model text,
+  embedding_fingerprint text,
   UNIQUE (documento_id, ordinal)
 );
+
+-- Evolução idempotente para bancos criados antes do rastreamento de embeddings.
+ALTER TABLE trechos
+  ADD COLUMN IF NOT EXISTS embedding_model text;
+ALTER TABLE trechos
+  ADD COLUMN IF NOT EXISTS embedding_fingerprint text;
+
+-- Vetores existentes foram gerados pelo perfil fixo do loader anterior.
+-- Identifica esses vetores sem recalculá-los; só preenche metadados ausentes.
+UPDATE trechos
+SET embedding_model = 'gemini-embedding-001',
+    embedding_fingerprint = '7926e0d20adff12e9923fa9e570a4d7a7c6d1658ab06d74e49ca12dd4d2fa068'
+WHERE embedding IS NOT NULL
+  AND embedding_model IS NULL
+  AND embedding_fingerprint IS NULL;
 
 CREATE INDEX IF NOT EXISTS trechos_tsv_idx  ON trechos USING gin (tsv);
 CREATE INDEX IF NOT EXISTS trechos_hnsw_idx ON trechos USING hnsw (embedding vector_cosine_ops);
