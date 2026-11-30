@@ -91,7 +91,7 @@ async function main(): Promise<void> {
             JOIN pg_namespace AS namespace_data
               ON namespace_data.oid = relation_data.relnamespace
             WHERE namespace_data.nspname IN ('public', 'auth')
-              AND relation_data.relkind IN ('r', 'p', 'v', 'f')
+              AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
               AND (
                 relation_data.relowner = role_data.oid
                 OR has_table_privilege(current_user, relation_data.oid, 'INSERT')
