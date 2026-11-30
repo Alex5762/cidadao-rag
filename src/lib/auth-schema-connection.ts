@@ -1,5 +1,15 @@
 const ALLOWED_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-const CONNECTION_OVERRIDE_PARAMETERS = new Set(["host", "hostaddr", "service", "servicefile"]);
+const CONNECTION_OVERRIDE_PARAMETERS = new Set([
+  "host",
+  "hostaddr",
+  "service",
+  "servicefile",
+  "ssl",
+  "sslmode",
+  "sslcert",
+  "sslkey",
+  "sslrootcert",
+]);
 
 /**
  * Rejects PostgreSQL URI parameters that can override the authority host
