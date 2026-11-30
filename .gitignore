@@ -30,3 +30,4 @@ npm-debug.log*
 
 # schema temporario gerado pelo Better Auth CLI
 auth-schema-generated.sql
+auth-schema-generated-isolated.sql
