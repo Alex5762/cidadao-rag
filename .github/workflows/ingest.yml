@@ -1,5 +1,8 @@
 name: Ingest
 
+permissions:
+  contents: read
+
 on:
   schedule:
     - cron: "0 5,11,17,23 * * *" # 4x/dia: corpus fresco e embeddings retomáveis por budget
@@ -11,6 +14,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20
