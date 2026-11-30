@@ -24,7 +24,7 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "exit=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" -eq 1 ]; then exit 1; fi
-      - name: Carga no Neon (schema + embeddings)
+      - name: Carga no Neon (migrations + embeddings)
         if: steps.ingest.outputs.exit == '0'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

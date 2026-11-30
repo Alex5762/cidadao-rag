@@ -31,7 +31,7 @@ Decisões registradas em `docs/ADR/` (a partir da Fase 2).
 
 ## Estado do roadmap
 
-- [x] **Fase 1** — Esqueleto Next + TS + Tailwind; lógica pura de [chunking](src/lib/chunking.ts), [RBAC](src/lib/permissions.ts) e [fusão RRF](src/lib/rrf.ts) com testes unitários; CI (lint + typecheck + testes + build); schema alvo em [`db/schema.sql`](db/schema.sql)
+- [x] **Fase 1** — Esqueleto Next + TS + Tailwind; lógica pura de [chunking](src/lib/chunking.ts), [RBAC](src/lib/permissions.ts) e [fusão RRF](src/lib/rrf.ts) com testes unitários; CI (lint + typecheck + testes + build); schema versionado em [`db/migrations/`](db/migrations)
 - [ ] **Fase 2** — Ingestão das APIs oficiais (Câmara Dados Abertos / IBGE SIDRA), chunking + embeddings pgvector
 - [ ] **Fase 3** — Busca híbrida BM25+denso com RRF; golden set e gate de recall no CI
 - [ ] **Fase 4** — Geração com citações obrigatórias; RBAC fim-a-fim; suíte de injeção
@@ -44,7 +44,10 @@ npm install
 npm run dev      # http://localhost:3000
 npm test         # testes unitários da lógica de domínio
 npm run typecheck
+npm run migrate  # aplica migrations no banco configurado
 ```
+
+O histórico, as regras de versionamento e a adoção da baseline estão em [`docs/database-migrations.md`](docs/database-migrations.md). O comando `npm run load` também aplica migrations pendentes antes da ingestão.
 
 Na Fase 2+, variáveis de ambiente em `.env.local` (nunca versionadas): `DATABASE_URL` (Neon) e `GEMINI_API_KEY`.
 

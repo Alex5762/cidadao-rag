@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "ingest": "tsx scripts/ingest.ts",
     "load": "tsx scripts/load.ts",
+    "migrate": "tsx scripts/migrate.ts",
     "eval": "tsx scripts/eval-retrieval.ts"
   },
   "dependencies": {

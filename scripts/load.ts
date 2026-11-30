@@ -1,5 +1,5 @@
 /**
- * Carga no Neon (Fase 2b): aplica o schema, grava documentos/trechos de forma
+ * Carga no Neon (Fase 2b): aplica migrations pendentes e grava documentos/trechos de forma
  * incremental (sha256 por seção) e calcula embeddings Gemini apenas para o que
  * é novo ou mudou. Idempotente — pode rodar em todo nightly.
  *
@@ -15,6 +15,7 @@ import pg from "pg";
 import type { NormalizedDoc } from "../src/lib/normalize";
 import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
 import { withTransaction } from "../src/lib/transaction";
+import { runMigrations } from "../src/lib/migrations";
 import { updateChunkTierIfChanged } from "../src/lib/chunk-tier";
 import { assertEmbeddingsComplete, type EmbeddingStopReason } from "../src/lib/embedding-progress";
 import { parseGeminiEmbeddingResponse } from "../src/lib/embedding-validation";
@@ -140,10 +141,14 @@ async function main() {
   const client = await connect(DB_URL);
   const started = Date.now();
   try {
-    // 1. Schema (idempotente)
-    const schema = readFileSync(join(process.cwd(), "db", "schema.sql"), "utf-8");
-    await client.query(schema);
-    console.log("schema: aplicado");
+    // 1. Aplica apenas migrations ainda não registradas.
+    const migrationResult = await runMigrations(
+      client,
+      join(process.cwd(), "db", "migrations")
+    );
+    console.log(
+      `migrations: ${migrationResult.applied} aplicadas; ${migrationResult.total} no histórico`
+    );
 
     // 2. Upsert atômico de cada documento e suas seções.
     let novos = 0,
