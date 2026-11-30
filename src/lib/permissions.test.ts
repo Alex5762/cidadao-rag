@@ -16,6 +16,17 @@ describe("tierRank", () => {
     expect(() => tierRank("hacker")).toThrow();
     expect(() => tierRank("")).toThrow();
   });
+
+  it.each([
+    "constructor",
+    "toString",
+    "valueOf",
+    "__proto__",
+    "hasOwnProperty",
+    "isPrototypeOf",
+  ])("rejeita a chave herdada %s como tier", (tier) => {
+    expect(() => tierRank(tier)).toThrow("tier desconhecido");
+  });
 });
 
 describe("canView", () => {

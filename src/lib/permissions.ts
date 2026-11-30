@@ -5,11 +5,10 @@ const TIER_RANK: Record<string, number> = {
 };
 
 export function tierRank(tier: string): number {
-  const rank = TIER_RANK[tier];
-  if (rank === undefined) {
+  if (!Object.prototype.hasOwnProperty.call(TIER_RANK, tier)) {
     throw new Error(`tier desconhecido: ${tier}`);
   }
-  return rank;
+  return TIER_RANK[tier];
 }
 
 export function canView(role: string, chunkTier: string): boolean {
