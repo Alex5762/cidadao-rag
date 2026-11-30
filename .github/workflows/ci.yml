@@ -1,7 +1,7 @@
 name: CI
 
 permissions:
-  contents: read
+  contents: write
 
 on:
   push:
@@ -16,13 +16,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: false
+          persist-credentials: true
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - name: Gerar lockfile temporário para validar nova dependência
         run: npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Persistir lockfile gerado no branch da PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH_NAME: ${{ github.head_ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "package-lock.json já está atualizado"
+          else
+            git commit -m "chore: fixar lockfile das dependências de autenticação"
+            git push origin "HEAD:refs/heads/${BRANCH_NAME}"
+          fi
       - run: npm ci
       - name: Lint
         run: npm run lint
