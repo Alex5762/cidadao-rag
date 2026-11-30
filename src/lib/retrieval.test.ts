@@ -44,6 +44,17 @@ describe("lexicalSearchSql", () => {
   it("rejeita tier inválido (nao injeta SQL)", () => {
     expect(() => lexicalSearchSql(["visitante' OR 1=1 --"])).toThrow();
   });
+
+  it.each([
+    "constructor",
+    "toString",
+    "valueOf",
+    "__proto__",
+    "hasOwnProperty",
+    "isPrototypeOf",
+  ])("rejeita chave herdada %s antes de montar SQL", (tier) => {
+    expect(() => lexicalSearchSql([tier])).toThrow("tier desconhecido");
+  });
 });
 
 describe("métricas", () => {
@@ -73,5 +84,22 @@ describe("tierLeaks", () => {
       tierLeaks([{ tier: "visitante" }, { tier: "assinante" }], "visitante"),
     ).toBe(1);
     expect(tierLeaks([{ tier: "assinante" }], "assinante")).toBe(0);
+  });
+
+  it.each([
+    "constructor",
+    "toString",
+    "valueOf",
+    "__proto__",
+    "hasOwnProperty",
+    "isPrototypeOf",
+  ])("rejeita papel herdado %s ao contar vazamentos", (role) => {
+    expect(() => tierLeaks([], role)).toThrow("tier desconhecido");
+  });
+
+  it("rejeita tier herdado vindo de um resultado", () => {
+    expect(() => tierLeaks([{ tier: "toString" }], "admin")).toThrow(
+      "tier desconhecido",
+    );
   });
 });
