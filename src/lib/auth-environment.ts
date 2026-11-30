@@ -23,7 +23,11 @@ export function readAuthEnvironment(
 
   let databaseUrl: string;
   try {
-    databaseUrl = securePostgresClientConfig(rawDatabaseUrl).connectionString;
+    const config = securePostgresClientConfig(rawDatabaseUrl);
+    if (!config.connectionString) {
+      throw new Error("connectionString ausente");
+    }
+    databaseUrl = config.connectionString;
   } catch {
     throw new Error("DATABASE_URL deve ser uma URL PostgreSQL válida com TLS verificável.");
   }
