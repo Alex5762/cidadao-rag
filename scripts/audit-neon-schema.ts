@@ -143,22 +143,41 @@ async function main(): Promise<void> {
           ORDER BY namespace_data.nspname
         `),
         client.query(`
-          SELECT table_schema, table_name, table_type
-          FROM information_schema.tables
-          WHERE table_schema IN ('public', 'auth')
-          ORDER BY table_schema, table_name
+          SELECT
+            namespace_data.nspname AS table_schema,
+            relation_data.relname AS table_name,
+            CASE relation_data.relkind
+              WHEN 'r' THEN 'BASE TABLE'
+              WHEN 'p' THEN 'BASE TABLE'
+              WHEN 'v' THEN 'VIEW'
+              WHEN 'm' THEN 'MATERIALIZED VIEW'
+              WHEN 'f' THEN 'FOREIGN TABLE'
+            END AS table_type
+          FROM pg_class AS relation_data
+          JOIN pg_namespace AS namespace_data
+            ON namespace_data.oid = relation_data.relnamespace
+          WHERE namespace_data.nspname IN ('public', 'auth')
+            AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
+          ORDER BY namespace_data.nspname, relation_data.relname
         `),
         client.query(`
           SELECT
-            table_schema,
-            table_name,
-            column_name,
-            ordinal_position,
-            data_type,
-            is_nullable
-          FROM information_schema.columns
-          WHERE table_schema IN ('public', 'auth')
-          ORDER BY table_schema, table_name, ordinal_position
+            namespace_data.nspname AS table_schema,
+            relation_data.relname AS table_name,
+            attribute_data.attname AS column_name,
+            attribute_data.attnum AS ordinal_position,
+            pg_catalog.format_type(attribute_data.atttypid, attribute_data.atttypmod) AS data_type,
+            CASE WHEN attribute_data.attnotnull THEN 'NO' ELSE 'YES' END AS is_nullable
+          FROM pg_attribute AS attribute_data
+          JOIN pg_class AS relation_data
+            ON relation_data.oid = attribute_data.attrelid
+          JOIN pg_namespace AS namespace_data
+            ON namespace_data.oid = relation_data.relnamespace
+          WHERE namespace_data.nspname IN ('public', 'auth')
+            AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
+            AND attribute_data.attnum > 0
+            AND NOT attribute_data.attisdropped
+          ORDER BY namespace_data.nspname, relation_data.relname, attribute_data.attnum
         `),
         client.query(`
           SELECT
@@ -176,10 +195,20 @@ async function main(): Promise<void> {
           ORDER BY namespace_data.nspname, relation_data.relname, constraint_data.conname
         `),
         client.query(`
-          SELECT schemaname AS schema_name, tablename AS table_name, indexname, indexdef
-          FROM pg_indexes
-          WHERE schemaname IN ('public', 'auth')
-          ORDER BY schemaname, tablename, indexname
+          SELECT
+            namespace_data.nspname AS schema_name,
+            table_data.relname AS table_name,
+            index_data.relname AS index_name,
+            pg_catalog.pg_get_indexdef(index_data.oid) AS index_definition
+          FROM pg_index AS index_metadata
+          JOIN pg_class AS table_data
+            ON table_data.oid = index_metadata.indrelid
+          JOIN pg_class AS index_data
+            ON index_data.oid = index_metadata.indexrelid
+          JOIN pg_namespace AS namespace_data
+            ON namespace_data.oid = table_data.relnamespace
+          WHERE namespace_data.nspname IN ('public', 'auth')
+          ORDER BY namespace_data.nspname, table_data.relname, index_data.relname
         `),
         client.query(`
           SELECT extname AS extension_name, extversion AS extension_version
