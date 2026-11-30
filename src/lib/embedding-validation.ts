@@ -43,3 +43,33 @@ export function validateEmbeddingBatch(
 
   return validated;
 }
+
+/**
+ * Converte o envelope da API Gemini para vetores numéricos somente depois
+ * de validar a estrutura externa e, em seguida, validar cada componente.
+ */
+export function parseGeminiEmbeddingResponse(
+  value: unknown,
+  expectedCount: number,
+  expectedDimensions: number
+): number[][] {
+  if (value === null || typeof value !== "object" || !("embeddings" in value)) {
+    throw new Error("Gemini devolveu resposta de embeddings em formato inválido");
+  }
+
+  const rawEmbeddings = (value as { embeddings?: unknown }).embeddings;
+  if (!Array.isArray(rawEmbeddings)) {
+    throw new Error(
+      `Gemini devolveu contagem de embeddings inconsistente (esperado: ${expectedCount})`
+    );
+  }
+
+  const vectors = rawEmbeddings.map((entry: unknown) => {
+    if (entry === null || typeof entry !== "object" || !("values" in entry)) {
+      return undefined;
+    }
+    return (entry as { values?: unknown }).values;
+  });
+
+  return validateEmbeddingBatch(vectors, expectedCount, expectedDimensions);
+}
