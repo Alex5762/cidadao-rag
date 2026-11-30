@@ -2,7 +2,7 @@
 
 > **Branch:** `review/auditoria-tecnica`  
 > **Base:** `main` em `e54701d`  
-> **Status:** Bloco 0 concluído com ressalva; Blocos 1–6 inspecionados; testes de integração, consulta read-only ao Neon, triagem npm e validação local pendentes  
+> **Status:** Blocos 0–7 consolidados; inspeção estática documentada; testes de integração, consulta read-only ao Neon, triagem npm e validação local pendentes  
 > **Regra central:** preservar o que funciona. Não reescrever, substituir ou refatorar por preferência; qualquer mudança de código precisa de evidência, risco identificado, teste de regressão e justificativa.
 
 ## 1. Objetivo e resultado esperado
@@ -300,6 +300,6 @@ Os blocos podem ter inspeções em paralelo, mas não liberar um bloco dependent
 - [ ] Bloco 4 — retrieval e avaliação (inspeção estática registrada em `BLOCO-04-RETRIEVAL-E-EVALS.md`; testes experimentais pendentes)
 - [x] Bloco 5 — geração e citações (inspeção de prontidão registrada em `BLOCO-05-GERACAO-CITACOES.md`; geração corretamente identificada como não implementada)
 - [x] Bloco 6 — produto, custo e operação (inspeção registrada em `BLOCO-06-PRODUTO-OPERACAO.md`; triagem npm/deploy pendente)
-- [ ] Bloco 7 — fechamento e decisão de liberação
+- [x] Bloco 7 — fechamento e decisão de liberação (consolidado em `RELATORIO-FINAL.md`; projeto não liberado para chat público até os P1)
 
 > **Estado inicial:** nenhum bloco foi auditado por completo nesta branch. Os pontos já observados na inspeção preliminar são itens para investigar, não bugs confirmados. Esta branch contém planejamento; correções de código só serão propostas depois da reprodução e classificação dos achados.
