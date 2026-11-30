@@ -13,7 +13,8 @@ interface RoleSafety {
   can_bypass_rls: boolean;
   can_create_application_schema: boolean;
   owns_application_schema: boolean;
-  can_write_application_tables: boolean;
+  can_write_application_relations: boolean;
+  can_write_application_sequences: boolean;
 }
 
 interface DatabaseMetadata {
@@ -90,7 +91,7 @@ async function main(): Promise<void> {
             JOIN pg_namespace AS namespace_data
               ON namespace_data.oid = relation_data.relnamespace
             WHERE namespace_data.nspname IN ('public', 'auth')
-              AND relation_data.relkind IN ('r', 'p')
+              AND relation_data.relkind IN ('r', 'p', 'v', 'f')
               AND (
                 relation_data.relowner = role_data.oid
                 OR has_table_privilege(current_user, relation_data.oid, 'INSERT')
@@ -98,7 +99,20 @@ async function main(): Promise<void> {
                 OR has_table_privilege(current_user, relation_data.oid, 'DELETE')
                 OR has_table_privilege(current_user, relation_data.oid, 'TRUNCATE')
               )
-          ) AS can_write_application_tables,
+          ) AS can_write_application_relations,
+          EXISTS (
+            SELECT 1
+            FROM pg_class AS sequence_data
+            JOIN pg_namespace AS namespace_data
+              ON namespace_data.oid = sequence_data.relnamespace
+            WHERE namespace_data.nspname IN ('public', 'auth')
+              AND sequence_data.relkind = 'S'
+              AND (
+                sequence_data.relowner = role_data.oid
+                OR has_sequence_privilege(current_user, sequence_data.oid, 'USAGE')
+                OR has_sequence_privilege(current_user, sequence_data.oid, 'UPDATE')
+              )
+          ) AS can_write_application_sequences,
           has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database_objects
         FROM pg_roles AS role_data
         WHERE role_data.rolname = current_user
