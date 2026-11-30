@@ -22,8 +22,6 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - name: Regenerate dependency lockfile (migration bootstrap)
-        run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - name: Unit tests
         run: npm test
