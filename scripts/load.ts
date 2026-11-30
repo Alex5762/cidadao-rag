@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import pg from "pg";
 import type { NormalizedDoc } from "../src/lib/normalize";
+import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
 
 const EMBED_MODEL = "gemini-embedding-001";
 const EMBED_DIM = 768;
@@ -141,7 +142,8 @@ async function main() {
     // 2. Upsert de documentos + seções, coletando pendências de embedding
     let novos = 0,
       alterados = 0,
-      iguais = 0;
+      iguais = 0,
+      removidos = 0;
     const pendentes: { trechoId: string; texto: string }[] = [];
 
     for (const doc of docs) {
@@ -187,8 +189,11 @@ async function main() {
         else novos++;
         pendentes.push({ trechoId: upsert.rows[0].id, texto: sec.texto });
       }
+
+      // Só reconcilia após gravar todas as seções atuais do documento.
+      removidos += await deleteStaleDocumentSections(client, docId, doc.secoes.length);
     }
-    console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais`);
+    console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais, ${removidos} obsoletos removidos`);
 
     // 3. Embeddings em lote só do que falta, até o budget de tempo.
     let done = 0;
