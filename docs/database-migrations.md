@@ -24,6 +24,14 @@ Para autorizar uma carga manual, é necessário marcar explicitamente a opção 
 
 Durante a auditoria, mantenha a opção desmarcada. Na etapa operacional final, uma execução só deve ser autorizada depois de confirmar o banco de destino, realizar backup e revisar as migrations pendentes. O comando `npm run load` executado diretamente fora desse workflow continua sendo uma operação separada e exige cuidado operacional equivalente.
 
+## Schema de autenticação
+
+A migration `0002_better_auth_schema.sql` cria um schema PostgreSQL separado (`auth`) para as tabelas `user`, `session`, `account` e `verification` do Better Auth 1.7.29.
+
+O SQL foi gerado pelo CLI oficial, usando a mesma configuração compartilhada do runtime e um PostgreSQL 18 descartável no GitHub Actions. O pipeline não usa a conexão do Neon. A migration acrescenta duas garantias ao campo `accessTier`: default `visitante` e CHECK permitindo apenas `visitante`, `assinante` e `admin`.
+
+O CI aplica essa migration somente ao serviço PostgreSQL temporário e testa o default e a rejeição de papéis desconhecidos. Isso valida o SQL sem registrar ou modificar qualquer schema do banco real.
+
 ## Como criar a próxima migration
 
 1. Consulte o maior número existente e escolha o próximo número livre.
