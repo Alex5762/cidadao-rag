@@ -1,5 +1,5 @@
 /**
- * Carga no Neon (Fase 2b): aplica o schema, grava documentos/trechos de forma
+ * Carga no Neon (Fase 2b): aplica migrations pendentes e grava documentos/trechos de forma
  * incremental (sha256 por seção) e calcula embeddings Gemini apenas para o que
  * é novo ou mudou. Idempotente — pode rodar em todo nightly.
  *
