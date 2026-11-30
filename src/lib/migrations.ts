@@ -118,10 +118,10 @@ export async function runMigrations(
     `);
 
     const migrations = await loadMigrations(directory);
-    const historyResult = await client.query<AppliedMigration>(
+    const historyResult = await client.query(
       "SELECT version, filename, checksum FROM schema_migrations ORDER BY version"
     );
-    const applied = historyResult.rows;
+    const applied = historyResult.rows as AppliedMigration[];
 
     validateMigrationHistory(migrations, applied);
 
