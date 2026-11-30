@@ -1,0 +1,39 @@
+name: Neon Read-only Audit
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only:
+        description: "Confirmo que NEON_AUDIT_DATABASE_URL pertence a uma role dedicada somente leitura"
+        required: true
+        type: boolean
+        default: false
+
+jobs:
+  audit:
+    if: inputs.confirm_read_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEON_AUDIT_DATABASE_URL: ${{ secrets.NEON_AUDIT_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Inventariar schema do Neon em transação READ ONLY
+        run: npm run db:audit:neon
+      - name: Publicar relatório estrutural
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: neon-readonly-schema-audit
+          path: neon-readonly-audit.json
+          retention-days: 3
