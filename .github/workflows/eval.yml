@@ -1,0 +1,27 @@
+name: Eval
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+jobs:
+  recall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Gate de recall lexical (sem chave de LLM)
+        # no PR, reporta sem bloquear (o corpus no banco pode estar em refresh);
+        # o gate duro roda via workflow_dispatch / nightly.
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        run: npm run eval -- --min-recall=0.5 --top-k=8

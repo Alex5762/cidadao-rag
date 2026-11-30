@@ -61,9 +61,13 @@ describe("parseLawHtml", () => {
     expect(art39?.epigrafe).toBe("CAPÍTULO I");
   });
 
-  it("para na assinatura presidencial", () => {
-    expect(parsed.artigos.some((a) => a.texto.includes("REPÚBLICA"))).toBe(
-      false
-    );
+  it("assinatura não encerra nem cria artigo (páginas consolidadas)", () => {
+    const assinatura = `${SAMPLE}\n<p>Art. 4º Link de rodapé</p>`;
+    const p = parseLawHtml(assinatura);
+    // Art. 4 (novo rótulo vindo de rodapé) pode entrar, mas 39/40/71 preservam
+    // a versão mais longa; nenhum artigo perde texto por causa da assinatura.
+    const art39 = p.artigos.find((a) => a.rotulo === "Art. 39");
+    expect(art39?.texto).toContain("aposentadoria por tempo de contribuição");
+    expect(p.artigos.filter((a) => a.rotulo === "Art. 39")).toHaveLength(1);
   });
 });

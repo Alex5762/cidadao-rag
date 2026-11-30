@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "ingest": "tsx scripts/ingest.ts",
-    "load": "tsx scripts/load.ts"
+    "load": "tsx scripts/load.ts",
+    "eval": "tsx scripts/eval-retrieval.ts"
   },
   "dependencies": {
     "next": "14.2.35",

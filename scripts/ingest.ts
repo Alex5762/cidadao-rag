@@ -59,13 +59,13 @@ async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
 /** Planalto serve windows-1252; snapshots Wayback podem ser UTF-16. */
 async function decodeHtmlResponse(res: Response): Promise<string> {
   const buf = await res.arrayBuffer();
-  const head = new Uint8Array(buf.slice(0, 2));
+  const head = new Uint8Array(buf.slice(0, 3));
   if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder("utf-16le").decode(buf);
   if (head[0] === 0xfe && head[1] === 0xff) return new TextDecoder("utf-16be").decode(buf);
-  const probe = Buffer.from(buf.slice(0, 2048)).toString("ascii");
-  const charset = /charset=["']?([\w-]+)/i.exec(probe)?.[1]?.toLowerCase() ?? "utf-8";
+  // UTF-8 estrito primeiro: se algum byte é inválido (típico de cp1252 com
+  // acentos), re-decode como windows-1252 em vez de corromper com U+FFFD.
   try {
-    return new TextDecoder(charset).decode(buf);
+    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
   } catch {
     return new TextDecoder("windows-1252").decode(buf);
   }

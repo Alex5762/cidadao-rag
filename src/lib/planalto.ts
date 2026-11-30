@@ -62,10 +62,9 @@ export function stripHtml(html: string): string {
     .trim();
 }
 
-const ARTICLE_START = /^\s*Art(?:\.|igo)?\s+(\d+[\d.ºo]*)\s*[-–—]?\s*/;
+const ARTICLE_START =
+  /^\s*Art(?:\.|igo)?\s+(\d+)\s*(?:[-–—]\s*([A-Z])\s*)?[ºo°]?[.\-–—:]?\s*/i;
 const EPIGRAPH = /^\s*(T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|CAP[ÍI]TULA)\b/i;
-const HEADING_STOP =
-  /^\s*(PRESIDENTE DA REP[ÚU]BLICA|Art\.?\s*\d+\s*[ºo°]?\s*[:.,]|ANEXO|V[ÍI]GENCIA)/i;
 
 function findEmenta(rawHtml: string, plain: string): string {
   // Ementa típica: "Altera a Consolidação..." logo após o cabeçalho da lei.
@@ -87,57 +86,56 @@ export function parseLawHtml(rawHtml: string): ParsedLaw {
 
   const ementa = findEmenta(rawHtml, body);
   const artigos: ParsedArticle[] = [];
+  // rotulo -> índice no array. Páginas consolidadas listam cada artigo várias
+  // vezes (índice, texto original, novellas). Mantém UM por rótulo, guardando
+  // a versão com texto mais completo.
+  const byRotulo = new Map<string, number>();
   let epigrafe = "";
   let current: { rotulo: string; parts: string[] } | null = null;
+
+  const flush = () => {
+    if (!current) return;
+    const texto = current.parts.join("\n").trim();
+    const idx = byRotulo.get(current.rotulo);
+    if (idx === undefined) {
+      byRotulo.set(current.rotulo, artigos.length);
+      artigos.push({ rotulo: current.rotulo, epigrafe, texto });
+    } else if (texto.length > artigos[idx].texto.length) {
+      artigos[idx] = { rotulo: current.rotulo, epigrafe, texto };
+    }
+    current = null;
+  };
 
   for (const rawLine of body.split("\n")) {
     const line = rawLine.trim();
     if (line === "") continue;
 
     if (EPIGRAPH.test(line) && line.length < 160) {
-      if (current) {
-        artigos.push({
-          rotulo: current.rotulo,
-          epigrafe,
-          texto: current.parts.join("\n"),
-        });
-        current = null;
-      }
+      flush();
       epigrafe = line;
       continue;
     }
 
-    const article = ARTICLE_START.exec(line);
-    if (article) {
-      if (current) {
-        artigos.push({
-          rotulo: current.rotulo,
-          epigrafe,
-          texto: current.parts.join("\n"),
-        });
+    const m = ARTICLE_START.exec(line);
+    if (m) {
+      const num = Number(m[1]);
+      const letter = (m[2] ?? "").toUpperCase();
+      const rotulo = `Art. ${num}${letter ? `-${letter}` : ""}`;
+      // Referência no meio do texto ("art. 482") tem linha curta e sem corpo:
+      // só vira cabeçalho se a linha trouxer conteúdo após o número OU se o
+      // rótulo ainda não existe (entrada de índice).
+      const corpo = line.slice(m[0].length).trim();
+      const isNew = !byRotulo.has(rotulo);
+      if (corpo.length >= 3 || isNew) {
+        flush();
+        current = { rotulo, parts: corpo ? [corpo] : [] };
+        continue;
       }
-      current = {
-        rotulo: `Art. ${article[1].replace(/[ºo°]/gi, "").replace(/\.$/, "")}`,
-        parts: [line.replace(ARTICLE_START, "")],
-      };
-      continue;
-    }
-
-    if (HEADING_STOP.test(line) && !/^\s*(§|\d)/.test(line)) {
-      // Fim do texto legal (disposições transitórias seguem; assinatura não).
-      if (/^PRESIDENTE DA REP/i.test(line)) break;
     }
 
     if (current) current.parts.push(line);
   }
-
-  if (current) {
-    artigos.push({
-      rotulo: current.rotulo,
-      epigrafe,
-      texto: current.parts.join("\n"),
-    });
-  }
+  flush();
 
   return { ementa, artigos };
 }
