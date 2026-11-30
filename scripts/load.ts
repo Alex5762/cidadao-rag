@@ -15,6 +15,7 @@ import pg from "pg";
 import type { NormalizedDoc } from "../src/lib/normalize";
 import { deleteStaleDocumentSections } from "../src/lib/stale-sections";
 import { withTransaction } from "../src/lib/transaction";
+import { updateChunkTierIfChanged } from "../src/lib/chunk-tier";
 
 const EMBED_MODEL = "gemini-embedding-001";
 const EMBED_DIM = 768;
@@ -144,6 +145,7 @@ async function main() {
     let novos = 0,
       alterados = 0,
       iguais = 0,
+      tiersAtualizados = 0,
       removidos = 0;
     const pendentes: { trechoId: string; texto: string }[] = [];
 
@@ -152,7 +154,8 @@ async function main() {
       const resultado = await withTransaction(client, async () => {
         let novosDocumento = 0,
           alteradosDocumento = 0,
-          iguaisDocumento = 0;
+          iguaisDocumento = 0,
+          tiersAtualizadosDocumento = 0;
         const pendentesDocumento: { trechoId: string; texto: string }[] = [];
 
         const docRes = await client.query(
@@ -169,11 +172,19 @@ async function main() {
           const sec = doc.secoes[ordinal];
           const hash = sha256(sec.texto);
           const existing = await client.query(
-            `SELECT id, conteudo_hash, embedding FROM trechos
+            `SELECT id, conteudo_hash, embedding, tier FROM trechos
              WHERE documento_id = $1 AND ordinal = $2`,
             [docId, ordinal]
           );
           if (existing.rows.length && existing.rows[0].conteudo_hash === hash) {
+            const tierFoiAtualizado = await updateChunkTierIfChanged(
+              client,
+              existing.rows[0].id,
+              existing.rows[0].tier,
+              doc.tier
+            );
+            if (tierFoiAtualizado) tiersAtualizadosDocumento++;
+
             if (!existing.rows[0].embedding) {
               pendentesDocumento.push({
                 trechoId: existing.rows[0].id,
@@ -209,6 +220,7 @@ async function main() {
           novos: novosDocumento,
           alterados: alteradosDocumento,
           iguais: iguaisDocumento,
+          tiersAtualizados: tiersAtualizadosDocumento,
           removidos: removidosDocumento,
           pendentes: pendentesDocumento,
         };
@@ -218,10 +230,11 @@ async function main() {
       novos += resultado.novos;
       alterados += resultado.alterados;
       iguais += resultado.iguais;
+      tiersAtualizados += resultado.tiersAtualizados;
       removidos += resultado.removidos;
       pendentes.push(...resultado.pendentes);
     }
-    console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais, ${removidos} obsoletos removidos`);
+    console.log(`trechos: ${novos} novos, ${alterados} alterados, ${iguais} iguais, ${tiersAtualizados} tiers atualizados, ${removidos} obsoletos removidos`);
 
 
     // 3. Embeddings em lote só do que falta, até o budget de tempo.
