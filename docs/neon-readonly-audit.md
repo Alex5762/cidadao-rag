@@ -75,7 +75,7 @@ O workflow não roda em push nem em pull request. O script valida que o hostname
 - Extensões instaladas, incluindo pgvector.
 - Histórico `public.schema_migrations`, se existir.
 
-O relatório não consulta linhas de usuários, documentos, sessões, tokens ou embeddings. A role não recebe SELECT nas tabelas da aplicação; apenas lê o catálogo do PostgreSQL e, se existir, o conteúdo restrito de `public.schema_migrations`. Também não inclui URL, senha ou outros parâmetros secretos da conexão.
+O relatório não consulta linhas de usuários, documentos, sessões, tokens ou embeddings. A auditoria aborta se a role ainda tiver SELECT em qualquer tabela, view, materialized view ou foreign table da aplicação; a única exceção é `public.schema_migrations`, cujo conteúdo contém somente metadados de migrations. Assim, apenas lê o catálogo do PostgreSQL e esse histórico restrito. Também não inclui URL, senha ou outros parâmetros secretos da conexão.
 
 ## Próxima decisão
 

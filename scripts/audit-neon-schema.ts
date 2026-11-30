@@ -2,20 +2,8 @@ import { writeFile } from "node:fs/promises";
 import { Client } from "pg";
 import { securePostgresClientConfig } from "../src/lib/secure-postgres";
 import { assertNeonReadOnlyAuditTarget } from "../src/lib/neon-audit-target";
+import { getUnsafeNeonAuditPrivileges, type NeonAuditRoleSafety } from "../src/lib/neon-audit-privileges";
 
-interface RoleSafety {
-  is_superuser: boolean;
-  role_can_create_databases: boolean;
-  can_create_database_objects: boolean;
-  can_create_roles: boolean;
-  has_role_memberships: boolean;
-  can_replicate: boolean;
-  can_bypass_rls: boolean;
-  can_create_application_schema: boolean;
-  owns_application_schema: boolean;
-  can_write_application_relations: boolean;
-  can_write_application_sequences: boolean;
-}
 
 interface DatabaseMetadata {
   database_name: string;
@@ -61,7 +49,7 @@ async function main(): Promise<void> {
         throw new Error("A conexão não confirmou transaction_read_only=on.");
       }
 
-      const roleResult = await client.query<RoleSafety>(`
+      const roleResult = await client.query<NeonAuditRoleSafety>(`
         SELECT
           role_data.rolsuper AS is_superuser,
           role_data.rolcreatedb AS role_can_create_databases,
@@ -85,6 +73,19 @@ async function main(): Promise<void> {
             WHERE namespace_data.nspname IN ('public', 'auth')
               AND namespace_data.nspowner = role_data.oid
           ) AS owns_application_schema,
+          EXISTS (
+            SELECT 1
+            FROM pg_class AS relation_data
+            JOIN pg_namespace AS namespace_data
+              ON namespace_data.oid = relation_data.relnamespace
+            WHERE namespace_data.nspname IN ('public', 'auth')
+              AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
+              AND NOT (
+                namespace_data.nspname = 'public'
+                AND relation_data.relname = 'schema_migrations'
+              )
+              AND has_table_privilege(current_user, relation_data.oid, 'SELECT')
+          ) AS can_read_application_data,
           EXISTS (
             SELECT 1
             FROM pg_class AS relation_data
@@ -123,9 +124,7 @@ async function main(): Promise<void> {
         throw new Error("Não foi possível verificar os privilégios da role de auditoria.");
       }
 
-      const unsafePrivileges = Object.entries(roleSafety)
-        .filter(([, enabled]) => enabled)
-        .map(([privilege]) => privilege);
+      const unsafePrivileges = getUnsafeNeonAuditPrivileges(roleSafety);
       if (unsafePrivileges.length > 0) {
         throw new Error(
           "A role de auditoria possui privilégios incompatíveis com o perfil somente leitura: " +
