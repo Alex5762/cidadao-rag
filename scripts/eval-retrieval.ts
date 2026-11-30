@@ -7,7 +7,6 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import pg from "pg";
 import { createSecurePostgresClient } from "../src/lib/secure-postgres";
 import {
   buildTsQuery,
