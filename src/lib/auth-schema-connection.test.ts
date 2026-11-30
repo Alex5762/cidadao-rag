@@ -18,7 +18,7 @@ describe("assertLocalAuthSchemaDatabaseUrl", () => {
     ).toThrow("local/descartável");
   });
 
-  it.each(["host", "hostaddr", "service", "servicefile"])(
+  it.each(["host", "hostaddr", "service", "servicefile", "ssl", "sslmode", "sslcert", "sslkey", "sslrootcert"])(
     "rejeita o parâmetro PostgreSQL %s que pode alterar o destino da conexão",
     (parameter) => {
       expect(() =>
