@@ -30,3 +30,213 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  auth-schema:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18
+        env:
+          POSTGRES_USER: better_auth
+          POSTGRES_PASSWORD: better_auth
+          POSTGRES_DB: better_auth
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U better_auth -d better_auth"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Gerar schema Better Auth em PostgreSQL descartável
+        env:
+          AUTH_SCHEMA_DATABASE_URL: postgresql://better_auth:better_auth@localhost:5432/better_auth
+        run: npm run auth:schema:generate
+      - name: Conferir que o schema gerado existe
+        run: test -s auth-schema-generated.sql
+      - name: Preparar schema gerado em namespace isolado
+        run: |
+          sed 's/"auth"/"auth_generated"/g' auth-schema-generated.sql > auth-schema-generated-isolated.sql
+          test -s auth-schema-generated-isolated.sql
+      - name: Aplicar schema gerado em PostgreSQL descartável
+        env:
+          AUTH_SCHEMA_DATABASE_URL: postgresql://better_auth:better_auth@localhost:5432/better_auth
+        run: psql "$AUTH_SCHEMA_DATABASE_URL" -v ON_ERROR_STOP=1 -f auth-schema-generated-isolated.sql
+      - name: Aplicar migration no PostgreSQL descartável
+        env:
+          AUTH_SCHEMA_DATABASE_URL: postgresql://better_auth:better_auth@localhost:5432/better_auth
+        run: psql "$AUTH_SCHEMA_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_better_auth_schema.sql
+      - name: Comparar migration com schema gerado
+        env:
+          AUTH_SCHEMA_DATABASE_URL: postgresql://better_auth:better_auth@localhost:5432/better_auth
+        run: |
+          psql "$AUTH_SCHEMA_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            drift_count integer;
+          BEGIN
+            WITH generated_columns AS (
+              SELECT
+                table_name,
+                column_name,
+                data_type,
+                udt_name,
+                is_nullable,
+                ordinal_position,
+                CASE
+                  WHEN table_name = 'user' AND column_name = 'accessTier' THEN NULL
+                  ELSE column_default
+                END AS column_default
+              FROM information_schema.columns
+              WHERE table_schema = 'auth_generated'
+            ),
+            migration_columns AS (
+              SELECT
+                table_name,
+                column_name,
+                data_type,
+                udt_name,
+                is_nullable,
+                ordinal_position,
+                CASE
+                  WHEN table_name = 'user' AND column_name = 'accessTier' THEN NULL
+                  ELSE column_default
+                END AS column_default
+              FROM information_schema.columns
+              WHERE table_schema = 'auth'
+            )
+            SELECT COUNT(*) INTO drift_count
+            FROM (
+              (SELECT * FROM generated_columns EXCEPT SELECT * FROM migration_columns)
+              UNION ALL
+              (SELECT * FROM migration_columns EXCEPT SELECT * FROM generated_columns)
+            ) AS differences;
+
+            IF drift_count <> 0 THEN
+              RAISE EXCEPTION 'Schema drift: % diferenças de colunas entre o CLI e a migration 0002', drift_count;
+            END IF;
+
+            WITH generated_constraints AS (
+              SELECT
+                table_class.relname AS table_name,
+                constraint_data.conname AS constraint_name,
+                constraint_data.contype::text AS constraint_type,
+                replace(pg_get_constraintdef(constraint_data.oid), 'auth_generated.', 'auth.') AS definition
+              FROM pg_constraint AS constraint_data
+              JOIN pg_class AS table_class ON table_class.oid = constraint_data.conrelid
+              JOIN pg_namespace AS table_namespace ON table_namespace.oid = table_class.relnamespace
+              WHERE table_namespace.nspname = 'auth_generated'
+            ),
+            migration_constraints AS (
+              SELECT
+                table_class.relname AS table_name,
+                constraint_data.conname AS constraint_name,
+                constraint_data.contype::text AS constraint_type,
+                pg_get_constraintdef(constraint_data.oid) AS definition
+              FROM pg_constraint AS constraint_data
+              JOIN pg_class AS table_class ON table_class.oid = constraint_data.conrelid
+              JOIN pg_namespace AS table_namespace ON table_namespace.oid = table_class.relnamespace
+              WHERE table_namespace.nspname = 'auth'
+                AND constraint_data.conname <> 'user_accessTier_check'
+            )
+            SELECT COUNT(*) INTO drift_count
+            FROM (
+              (SELECT * FROM generated_constraints EXCEPT SELECT * FROM migration_constraints)
+              UNION ALL
+              (SELECT * FROM migration_constraints EXCEPT SELECT * FROM generated_constraints)
+            ) AS differences;
+
+            IF drift_count <> 0 THEN
+              RAISE EXCEPTION 'Schema drift: % diferenças de constraints entre o CLI e a migration 0002', drift_count;
+            END IF;
+
+            WITH generated_indexes AS (
+              SELECT
+                tablename,
+                indexname,
+                replace(indexdef, 'auth_generated.', 'auth.') AS definition
+              FROM pg_indexes
+              WHERE schemaname = 'auth_generated'
+            ),
+            migration_indexes AS (
+              SELECT tablename, indexname, indexdef AS definition
+              FROM pg_indexes
+              WHERE schemaname = 'auth'
+            )
+            SELECT COUNT(*) INTO drift_count
+            FROM (
+              (SELECT * FROM generated_indexes EXCEPT SELECT * FROM migration_indexes)
+              UNION ALL
+              (SELECT * FROM migration_indexes EXCEPT SELECT * FROM generated_indexes)
+            ) AS differences;
+
+            IF drift_count <> 0 THEN
+              RAISE EXCEPTION 'Schema drift: % diferenças de índices entre o CLI e a migration 0002', drift_count;
+            END IF;
+          END
+          $$;
+          SQL
+      - name: Criar banco descartável para testar o runner oficial
+        env:
+          AUTH_SCHEMA_DATABASE_URL: postgresql://better_auth:better_auth@localhost:5432/better_auth
+        run: psql "$AUTH_SCHEMA_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE auth_migration_test'
+      - name: Validar runner, histórico e idempotência das migrations
+        env:
+          AUTH_MIGRATION_TEST_DATABASE_URL: postgresql://better_auth:better_auth@localhost:5432/auth_migration_test
+        run: npm run auth:migrations:verify
+      - name: Testar default e CHECK de accessTier
+        env:
+          AUTH_SCHEMA_DATABASE_URL: postgresql://better_auth:better_auth@localhost:5432/better_auth
+        run: |
+          psql "$AUTH_SCHEMA_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "auth"."user" ("id", "name", "email", "emailVerified")
+          VALUES ('schema-ci-smoke', 'Schema CI', 'schema-ci@example.test', false);
+
+          DO $$
+          DECLARE
+            allowed_tier text;
+          BEGIN
+            IF (SELECT "accessTier" FROM "auth"."user" WHERE "id" = 'schema-ci-smoke') <> 'visitante' THEN
+              RAISE EXCEPTION 'accessTier não recebeu default visitante';
+            END IF;
+
+            FOREACH allowed_tier IN ARRAY ARRAY['visitante', 'assinante', 'admin']
+            LOOP
+              UPDATE "auth"."user"
+              SET "accessTier" = allowed_tier
+              WHERE "id" = 'schema-ci-smoke';
+
+              IF (SELECT "accessTier" FROM "auth"."user" WHERE "id" = 'schema-ci-smoke') <> allowed_tier THEN
+                RAISE EXCEPTION 'CHECK de accessTier rejeitou valor permitido: %', allowed_tier;
+              END IF;
+            END LOOP;
+
+            BEGIN
+              UPDATE "auth"."user"
+              SET "accessTier" = 'superadmin'
+              WHERE "id" = 'schema-ci-smoke';
+              RAISE EXCEPTION 'CHECK de accessTier aceitou valor inválido';
+            EXCEPTION WHEN check_violation THEN
+              NULL;
+            END;
+          END
+          $$;
+
+          DELETE FROM "auth"."user" WHERE "id" = 'schema-ci-smoke';
+          SQL
+      - name: Publicar schema gerado para revisão
+        uses: actions/upload-artifact@v7
+        with:
+          name: better-auth-generated-schema
+          path: auth-schema-generated.sql
+          retention-days: 3

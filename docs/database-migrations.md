@@ -24,10 +24,18 @@ Para autorizar uma carga manual, é necessário marcar explicitamente a opção 
 
 Durante a auditoria, mantenha a opção desmarcada. Na etapa operacional final, uma execução só deve ser autorizada depois de confirmar o banco de destino, realizar backup e revisar as migrations pendentes. O comando `npm run load` executado diretamente fora desse workflow continua sendo uma operação separada e exige cuidado operacional equivalente.
 
+## Schema de autenticação
+
+A migration `0002_better_auth_schema.sql` cria um schema PostgreSQL separado (`auth`) para as tabelas `user`, `session`, `account` e `verification` do Better Auth 1.7.29.
+
+O SQL foi gerado pelo CLI oficial, usando a mesma configuração compartilhada do runtime e um PostgreSQL 18 descartável no GitHub Actions. O pipeline não usa a conexão do Neon. A migration acrescenta duas garantias ao campo `accessTier`: default `visitante` e CHECK permitindo apenas `visitante`, `assinante` e `admin`.
+
+O CI usa a imagem temporária `pgvector/pgvector:0.8.7-pg18` e aplica essa migration somente ao serviço PostgreSQL temporário e testa o default, os três valores permitidos e a rejeição de papéis desconhecidos. Também aplica as migrations `0001` e `0002` por meio do runner oficial em um segundo banco descartável, verifica os checksums registrados contra os arquivos versionados e executa o runner novamente para comprovar idempotência. A imagem temporária inclui pgvector para validar a baseline `0001`. Nenhuma dessas operações conecta ao Neon.
+
 ## Como criar a próxima migration
 
 1. Consulte o maior número existente e escolha o próximo número livre.
-2. Crie um novo arquivo, por exemplo `db/migrations/0002_add_document_status.sql`.
+2. Crie um novo arquivo, por exemplo `db/migrations/0003_add_document_status.sql`.
 3. Não edite, renomeie ou remova migrations que já foram aplicadas. O checksum existe para detectar exatamente isso.
 4. Mantenha a alteração pequena e inclua testes para a lógica TypeScript associada.
 5. Revise o SQL pensando em execução transacional e compatibilidade com os dados existentes.

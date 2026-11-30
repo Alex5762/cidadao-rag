@@ -13,7 +13,9 @@
     "ingest": "tsx scripts/ingest.ts",
     "load": "tsx scripts/load.ts",
     "migrate": "tsx scripts/migrate.ts",
-    "eval": "tsx scripts/eval-retrieval.ts"
+    "eval": "tsx scripts/eval-retrieval.ts",
+    "auth:schema:generate": "auth generate --config ./scripts/auth-schema.config.ts --output ./auth-schema-generated.sql --yes",
+    "auth:migrations:verify": "tsx scripts/verify-migrations-ci.ts"
   },
   "dependencies": {
     "next": "16.4.6",
@@ -35,6 +37,8 @@
     "tailwindcss": "^3.4.7",
     "tsx": "^4.19.0",
     "typescript": "^5.5.4",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "auth": "1.7.29",
+    "jiti": "2.7.0"
   }
 }
