@@ -8,6 +8,8 @@ Crie uma role PostgreSQL dedicada, sem superuser, sem criação de banco/roles, 
 
 Exemplo para executar manualmente no SQL Editor do Neon, adaptando o nome do banco e substituindo a senha por um segredo aleatório forte:
 
+**Somente para uma role ainda inexistente**, execute primeiro:
+
 ```sql
 CREATE ROLE cidadao_rag_auditor
   LOGIN
@@ -19,15 +21,18 @@ CREATE ROLE cidadao_rag_auditor
   NOREPLICATION
   NOBYPASSRLS
   CONNECTION LIMIT 3;
+```
 
+Como você já criou a role, não execute o comando `CREATE ROLE` novamente. Execute o bloco abaixo com uma conta administrativa do Neon para ajustar os privilégios e remover eventuais grants amplos concedidos pela configuração anterior:
+
+```sql
 GRANT CONNECT ON DATABASE SEU_BANCO TO cidadao_rag_auditor;
 GRANT USAGE ON SCHEMA public TO cidadao_rag_auditor;
 
--- Remova qualquer leitura ampla que possa ter sido concedida anteriormente.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM cidadao_rag_auditor;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM cidadao_rag_auditor;
 
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'auth') THEN
     GRANT USAGE ON SCHEMA auth TO cidadao_rag_auditor;
@@ -35,16 +40,16 @@ BEGIN
     REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA auth FROM cidadao_rag_auditor;
   END IF;
 
-  -- O histórico contém somente metadados de migrations; é a única tabela
-  -- da aplicação cujo conteúdo a role precisa ler.
   IF to_regclass('public.schema_migrations') IS NOT NULL THEN
     GRANT SELECT ON public.schema_migrations TO cidadao_rag_auditor;
   END IF;
 END
-$;
+$$;
 ```
 
-Execute essa configuração com uma conta administrativa do Neon. Não compartilhe a senha no chat, em commits ou em arquivos do repositório.
+O inventário de tabelas, colunas, constraints e índices usa os catálogos do PostgreSQL; não é necessário conceder `SELECT` nas tabelas de aplicação. O único conteúdo de tabela lido pelo relatório é `public.schema_migrations`, caso exista.
+
+Execute a configuração de privilégios com uma conta administrativa do Neon. Não compartilhe a senha no chat, em commits ou em arquivos do repositório.
 
 ## Configurar o GitHub
 
