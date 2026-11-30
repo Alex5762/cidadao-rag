@@ -16,6 +16,12 @@ O diretório `db/migrations/` é a fonte de verdade do esquema. Cada arquivo rec
 
 `npm run load` também executa o runner antes de inserir documentos e embeddings. Portanto, uma futura execução do workflow de ingestão aplicará as migrations ainda pendentes.
 
+## Proteção da carga automática no Neon
+
+O passo de carga do workflow exige a variável de repositório `ENABLE_NEON_LOAD` com o valor exato `true`, além de uma ingestão concluída sem erros. Sem essa variável, ou com qualquer outro valor, o workflow pode coletar e publicar o artefato do corpus, mas não executa `npm run load` nem aplica migrations no Neon.
+
+Durante a auditoria, mantenha essa variável ausente ou desabilitada. Na etapa operacional final, a carga só deve ser habilitada depois de confirmar o banco de destino, realizar backup e revisar as migrations pendentes. O comando manual `npm run load` continua sendo uma operação separada e não é bloqueado por essa variável.
+
 ## Como criar a próxima migration
 
 1. Consulte o maior número existente e escolha o próximo número livre.
