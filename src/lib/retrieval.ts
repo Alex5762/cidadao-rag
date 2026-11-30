@@ -1,4 +1,4 @@
-import { tierRank as tierRankOf } from "./permissions";
+import { tierRank as tierRankOf, visibleTiersForRole } from "./permissions";
 
 /**
  * Converte pergunta de linguagem natural em expressão tsquery OR.
@@ -24,9 +24,12 @@ export function buildTsQuery(question: string): string {
   return [...new Set(tokens)].map((t) => `'${t}'`).join(" | ");
 }
 
-/** SQL lexical (BM25-ish com ts_rank); parâmetros: $1 tsquery, $2 tier IN já montado no app via allowlist. */
-export function lexicalSearchSql(allowedTiers: string[]): string {
-  for (const t of allowedTiers) tierRankOf(t); // valida antes de montar SQL
+/**
+ * SQL lexical (BM25-ish com ts_rank). O papel precisa vir de uma sessão
+ * verificada no servidor; os tiers nunca devem ser aceitos do cliente.
+ */
+export function lexicalSearchSql(role: string): string {
+  const allowedTiers = visibleTiersForRole(role);
   return `
     SELECT t.id, d.uri_oficial, t.texto, t.tier,
            ts_rank(t.tsv, to_tsquery('portuguese', $1)) AS score
@@ -39,8 +42,8 @@ export function lexicalSearchSql(allowedTiers: string[]): string {
 }
 
 /** Híbrido (Fase 3+): fusão por rank feita em app (RRF) de duas queries. */
-export function vectorSearchSql(allowedTiers: string[]): string {
-  for (const t of allowedTiers) tierRankOf(t);
+export function vectorSearchSql(role: string): string {
+  const allowedTiers = visibleTiersForRole(role);
   return `
     SELECT t.id, d.uri_oficial, t.texto, t.tier,
            1 - (t.embedding <=> $1::vector) AS score
