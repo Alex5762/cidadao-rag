@@ -253,9 +253,12 @@ async function main() {
       try {
         vectors = await embedBatch(batch.map((b) => b.texto), deadline);
       } catch (err) {
-        if (/rate limit|budget/.test((err as Error).message)) {
-          console.warn(`\nrate limit ou tentativas temporárias esgotadas; ${pendentes.length - done} embeddings continuam pendentes`);
-          stopReason = "rate_limit";
+        const message = (err as Error).message;
+        if (/rate limit|budget/.test(message)) {
+          stopReason = /budget/.test(message) ? "budget" : "rate_limit";
+          console.warn(
+            `\n${stopReason === "budget" ? "orçamento de tempo esgotado" : "rate limit ou tentativas temporárias esgotadas"}; ${pendentes.length - done} embeddings continuam pendentes`
+          );
           break;
         }
         throw err;
