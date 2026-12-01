@@ -56,7 +56,9 @@ A migration define quatro tabelas no schema `public`:
 
 A contagem estática das colunas declaradas no arquivo é **31**. O relatório de auditoria encontrou **29 colunas** distribuídas pelas quatro tabelas observadas.
 
-A comparação nominal do JSON identificou exatamente as duas colunas ausentes em `trechos`: `embedding_model` e `embedding_fingerprint`. As outras 29 colunas esperadas aparecem no inventário, distribuídas nas quatro tabelas. O artifact também mostra os índices `trechos_tsv_idx`, `trechos_hnsw_idx` e `trechos_tier_idx`, além das chaves primárias, chave única e chave estrangeira inventariadas. Isso não encerra a comparação: defaults, expressões de geração/identity, sequences e rótulos do enum não são coletados pelo script atual e ainda precisam ser verificados por uma extensão da auditoria somente leitura.
+A comparação nominal do JSON identificou exatamente as duas colunas ausentes em `trechos`: `embedding_model` e `embedding_fingerprint`. As outras 29 colunas esperadas aparecem nas quatro tabelas, sem colunas inesperadas; tipos e nullability das 29 colunas presentes coincidem com as declarações de `0001`.
+
+O artifact também registra os quatro índices de chave primária, os dois índices únicos e os três índices secundários esperados: `trechos_tsv_idx` (GIN), `trechos_hnsw_idx` (HNSW com `vector_cosine_ops`) e `trechos_tier_idx` (B-tree). As constraints inventariadas incluem quatro chaves primárias, duas únicas e a FK `trechos.documento_id → documentos.id ON DELETE CASCADE`, além das constraints NOT NULL. Isso confirma a presença dos objetos listados no artifact, mas não certifica expressões de defaults/identity, geração da coluna `tsv`, estado das sequences ou os rótulos do enum `chunk_tier`: esses metadados não são coletados pelo script atual e precisam ser verificados por uma extensão da auditoria somente leitura.
 
 A migration também:
 
