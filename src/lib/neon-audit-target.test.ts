@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { assertNeonReadOnlyAuditTarget } from "./neon-audit-target";
+import {
+  assertNeonReadOnlyAuditTarget,
+  getNeonAuditEndpointHostname,
+} from "./neon-audit-target";
 
 describe("assertNeonReadOnlyAuditTarget", () => {
   it("aceita endpoints PostgreSQL Neon com sslmode=require", () => {
@@ -10,10 +13,26 @@ describe("assertNeonReadOnlyAuditTarget", () => {
     ).not.toThrow();
   });
 
+  it("retorna somente o hostname validado, sem credenciais ou parâmetros", () => {
+    expect(
+      getNeonAuditEndpointHostname(
+        "postgresql://auditor:do-not-report@EP-Example-Pooler.us-east-1.aws.neon.tech/neondb?sslmode=require"
+      )
+    ).toBe("ep-example-pooler.us-east-1.aws.neon.tech");
+  });
+
   it("rejeita hosts que não pertencem ao Neon", () => {
     expect(() =>
       assertNeonReadOnlyAuditTarget("postgresql://auditor:secret@db.example.com/cidadao")
     ).toThrow("endpoint Neon");
+  });
+
+  it("não extrai hostname de uma URL que sobrescreve o destino", () => {
+    expect(() =>
+      getNeonAuditEndpointHostname(
+        "postgresql://auditor:secret@ep-example.neon.tech/neondb?host=db.example.com"
+      )
+    ).toThrow("sobrescrever o destino");
   });
 
   it("rejeita hosts não PostgreSQL e database ausente", () => {
