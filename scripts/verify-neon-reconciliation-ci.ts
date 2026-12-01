@@ -125,7 +125,7 @@ async function main(): Promise<void> {
     const columnsAfter = await client.query<{ column_count: string }>(`
       SELECT COUNT(*)::text AS column_count
       FROM information_schema.columns
-      WHERE table_schema = 'public'
+      WHERE table_schema = 'public' AND table_name <> 'schema_migrations'
     `);
     requireCondition(
       columnsAfter.rows[0]?.column_count === "31",
