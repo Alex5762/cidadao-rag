@@ -131,11 +131,19 @@ O input `enable_neon_load` tem default `false`, mas isso não protege contra uma
 
 ### Gate C — Testar fora do Neon
 
-- [ ] Aplicar as migrations em PostgreSQL descartável com a mesma versão principal e extensão pgvector compatível.
-- [ ] Reproduzir, em ambiente descartável, o schema observado no Neon, sem trazer dados pessoais ou segredos para o repositório.
-- [ ] Testar a estratégia proposta para esse estado existente, inclusive rollback e segunda execução.
-- [ ] Verificar o histórico e os checksums gerados pelo runner.
-- [ ] Não usar o Neon de produção como ambiente de teste.
+- [x] Aplicar as migrations em PostgreSQL descartável com a mesma versão principal e extensão pgvector compatível.
+- [x] Reproduzir, em ambiente descartável, o schema observado no Neon, sem trazer dados pessoais ou segredos para o repositório.
+- [x] Testar a estratégia proposta para esse estado existente, inclusive rollback e segunda execução.
+- [x] Verificar o histórico e os checksums gerados pelo runner.
+- [x] Não usar o Neon de produção como ambiente de teste.
+
+**Resultado comprovado em CI:** PR #31, commit `a7516ab287c14489d4d3549812c8732ba1be5093`, execução [CI #46767843485](https://github.com/Alex5762/cidadao-rag/actions/runs/46767843485). Os três checks (`quality`, `recall` e `auth-schema`) concluíram com sucesso.
+
+O teste usou PostgreSQL 18.7 com pgvector 0.8.7 e um fixture sintético com quatro tabelas/29 colunas, sem `auth` e sem `schema_migrations`. Foram inseridos apenas dois trechos sintéticos com embedding e um sem embedding. O runner oficial aplicou `0001` e `0002`: as duas colunas de metadados foram adicionadas, os metadados foram preenchidos apenas nos trechos sintéticos com embedding, o trecho sem embedding permaneceu com metadados nulos, o schema `auth` foi criado e os checksums SHA-256 coincidiram com os arquivos versionados.
+
+Também foi simulada uma migration `0003` que cria uma tabela e falha com divisão por zero. O teste confirmou rollback do DDL e ausência do registro `0003` no histórico. A execução seguinte do runner oficial aplicou zero migrations, comprovando idempotência.
+
+**Limite da evidência:** o teste prova o comportamento do runner sobre uma cópia sintética do formato do schema observado. Não confirma o endpoint/branch real do Neon, não estima quantas linhas de produção seriam afetadas pelo `UPDATE` e não autoriza executar migrations no banco real.
 
 ### Gate D — Escolher a estratégia
 
