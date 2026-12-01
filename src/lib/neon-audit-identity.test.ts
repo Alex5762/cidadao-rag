@@ -28,7 +28,7 @@ describe("Neon audit connection identity", () => {
     );
     const identityCheck = auditScript.indexOf("assertNeonAuditConnectionIdentity(metadata)");
     const privilegeCheck = auditScript.indexOf("const roleResult");
-    const inventory = auditScript.indexOf("const [\\n        schemas");
+    const inventory = auditScript.indexOf("        schemas,", privilegeCheck);
 
     expect(identityCheck).toBeGreaterThanOrEqual(0);
     expect(privilegeCheck).toBeGreaterThan(identityCheck);
