@@ -110,6 +110,28 @@ async function main(): Promise<void> {
             FROM pg_class AS relation_data
             JOIN pg_namespace AS namespace_data
               ON namespace_data.oid = relation_data.relnamespace
+            JOIN pg_attribute AS attribute_data
+              ON attribute_data.attrelid = relation_data.oid
+            WHERE namespace_data.nspname IN ('public', 'auth')
+              AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
+              AND NOT (
+                namespace_data.nspname = 'public'
+                AND relation_data.relname = 'schema_migrations'
+              )
+              AND attribute_data.attnum > 0
+              AND NOT attribute_data.attisdropped
+              AND has_column_privilege(
+                current_user,
+                relation_data.oid,
+                attribute_data.attnum,
+                'SELECT'
+              )
+          ) AS can_read_application_columns,
+          EXISTS (
+            SELECT 1
+            FROM pg_class AS relation_data
+            JOIN pg_namespace AS namespace_data
+              ON namespace_data.oid = relation_data.relnamespace
             WHERE namespace_data.nspname IN ('public', 'auth')
               AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
               AND (
@@ -121,6 +143,32 @@ async function main(): Promise<void> {
                 OR has_table_privilege(current_user, relation_data.oid, 'TRIGGER')
               )
           ) AS can_write_application_relations,
+          EXISTS (
+            SELECT 1
+            FROM pg_class AS relation_data
+            JOIN pg_namespace AS namespace_data
+              ON namespace_data.oid = relation_data.relnamespace
+            JOIN pg_attribute AS attribute_data
+              ON attribute_data.attrelid = relation_data.oid
+            WHERE namespace_data.nspname IN ('public', 'auth')
+              AND relation_data.relkind IN ('r', 'p')
+              AND attribute_data.attnum > 0
+              AND NOT attribute_data.attisdropped
+              AND (
+                has_column_privilege(
+                  current_user,
+                  relation_data.oid,
+                  attribute_data.attnum,
+                  'INSERT'
+                )
+                OR has_column_privilege(
+                  current_user,
+                  relation_data.oid,
+                  attribute_data.attnum,
+                  'UPDATE'
+                )
+              )
+          ) AS can_write_application_columns,
           EXISTS (
             SELECT 1
             FROM pg_class AS sequence_data
