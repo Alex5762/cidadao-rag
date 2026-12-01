@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { Client } from "pg";
 import { securePostgresClientConfig } from "../src/lib/secure-postgres";
 import { assertNeonReadOnlyAuditTarget } from "../src/lib/neon-audit-target";
+import { assertNeonAuditConnectionIdentity } from "../src/lib/neon-audit-identity";
 import { getUnsafeNeonAuditPrivileges, type NeonAuditRoleSafety } from "../src/lib/neon-audit-privileges";
 
 
@@ -45,7 +46,13 @@ async function main(): Promise<void> {
           current_setting('transaction_read_only') AS transaction_read_only
       `);
       const metadata = metadataResult.rows[0];
-      if (!metadata || metadata.transaction_read_only !== "on") {
+      if (!metadata) {
+        throw new Error("Não foi possível consultar os metadados da conexão de auditoria.");
+      }
+
+      assertNeonAuditConnectionIdentity(metadata);
+
+      if (metadata.transaction_read_only !== "on") {
         throw new Error("A conexão não confirmou transaction_read_only=on.");
       }
 
