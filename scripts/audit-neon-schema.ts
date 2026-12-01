@@ -139,7 +139,7 @@ async function main(): Promise<void> {
         );
       }
 
-      const [schemas, tables, columns, constraints, indexes, extensions] = await Promise.all([
+      const [schemas, tables, columns, constraints, indexes, extensions, sequences, enumTypes] = await Promise.all([
         client.query(`
           SELECT
             namespace_data.nspname AS schema_name,
@@ -173,12 +173,31 @@ async function main(): Promise<void> {
             attribute_data.attname AS column_name,
             attribute_data.attnum AS ordinal_position,
             pg_catalog.format_type(attribute_data.atttypid, attribute_data.atttypmod) AS data_type,
-            CASE WHEN attribute_data.attnotnull THEN 'NO' ELSE 'YES' END AS is_nullable
+            CASE WHEN attribute_data.attnotnull THEN 'NO' ELSE 'YES' END AS is_nullable,
+            pg_get_expr(default_data.adbin, default_data.adrelid) AS column_default,
+            CASE attribute_data.attgenerated
+              WHEN 's' THEN 'STORED'
+              WHEN 'v' THEN 'VIRTUAL'
+              ELSE 'NEVER'
+            END AS is_generated,
+            CASE
+              WHEN attribute_data.attgenerated <> ''
+              THEN pg_get_expr(default_data.adbin, default_data.adrelid)
+              ELSE NULL
+            END AS generation_expression,
+            CASE attribute_data.attidentity
+              WHEN 'a' THEN 'ALWAYS'
+              WHEN 'd' THEN 'BY DEFAULT'
+              ELSE 'NONE'
+            END AS identity_generation
           FROM pg_attribute AS attribute_data
           JOIN pg_class AS relation_data
             ON relation_data.oid = attribute_data.attrelid
           JOIN pg_namespace AS namespace_data
             ON namespace_data.oid = relation_data.relnamespace
+          LEFT JOIN pg_attrdef AS default_data
+            ON default_data.adrelid = relation_data.oid
+            AND default_data.adnum = attribute_data.attnum
           WHERE namespace_data.nspname IN ('public', 'auth')
             AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
             AND attribute_data.attnum > 0
@@ -221,6 +240,55 @@ async function main(): Promise<void> {
           FROM pg_extension
           ORDER BY extname
         `),
+        client.query(`
+          SELECT
+            sequence_namespace.nspname AS sequence_schema,
+            sequence_data.relname AS sequence_name,
+            table_namespace.nspname AS table_schema,
+            table_data.relname AS table_name,
+            attribute_data.attname AS column_name,
+            sequence_metadata.seqstart AS start_value,
+            sequence_metadata.seqincrement AS increment_by,
+            sequence_metadata.seqmax AS max_value,
+            sequence_metadata.seqmin AS min_value,
+            sequence_metadata.seqcache AS cache_size,
+            sequence_metadata.seqcycle AS cycle
+          FROM pg_class AS sequence_data
+          JOIN pg_namespace AS sequence_namespace
+            ON sequence_namespace.oid = sequence_data.relnamespace
+          JOIN pg_sequence AS sequence_metadata
+            ON sequence_metadata.seqrelid = sequence_data.oid
+          LEFT JOIN pg_depend AS dependency_data
+            ON dependency_data.classid = 'pg_class'::regclass
+            AND dependency_data.objid = sequence_data.oid
+            AND dependency_data.refclassid = 'pg_class'::regclass
+            AND dependency_data.deptype IN ('a', 'i')
+          LEFT JOIN pg_class AS table_data
+            ON table_data.oid = dependency_data.refobjid
+          LEFT JOIN pg_namespace AS table_namespace
+            ON table_namespace.oid = table_data.relnamespace
+          LEFT JOIN pg_attribute AS attribute_data
+            ON attribute_data.attrelid = table_data.oid
+            AND attribute_data.attnum = dependency_data.refobjsubid
+          WHERE sequence_data.relkind = 'S'
+            AND sequence_namespace.nspname IN ('public', 'auth')
+          ORDER BY sequence_namespace.nspname, sequence_data.relname
+        `),
+        client.query(`
+          SELECT
+            namespace_data.nspname AS type_schema,
+            type_data.typname AS type_name,
+            enum_data.enumlabel AS enum_label,
+            enum_data.enumsortorder AS sort_order
+          FROM pg_type AS type_data
+          JOIN pg_namespace AS namespace_data
+            ON namespace_data.oid = type_data.typnamespace
+          LEFT JOIN pg_enum AS enum_data
+            ON enum_data.enumtypid = type_data.oid
+          WHERE type_data.typtype = 'e'
+            AND namespace_data.nspname IN ('public', 'auth')
+          ORDER BY namespace_data.nspname, type_data.typname, enum_data.enumsortorder
+        `),
       ]);
 
       const migrationTableResult = await client.query<{ exists: boolean }>(`
@@ -251,6 +319,8 @@ async function main(): Promise<void> {
         constraints: constraints.rows,
         indexes: indexes.rows,
         extensions: extensions.rows,
+        sequences: sequences.rows,
+        enum_types: enumTypes.rows,
         migration_history: {
           present: hasMigrationHistory,
           rows: migrationHistory.rows,
@@ -265,6 +335,8 @@ async function main(): Promise<void> {
       console.log("Tabelas inventariadas: " + tables.rowCount);
       console.log("Colunas inventariadas: " + columns.rowCount);
       console.log("Extensões instaladas: " + extensions.rowCount);
+      console.log("Sequences inventariadas: " + sequences.rowCount);
+      console.log("Tipos enum inventariados: " + enumTypes.rowCount);
       console.log("Histórico de migrations: " + (hasMigrationHistory ? migrationHistory.rows.length + " registros" : "não encontrado"));
       console.log("Nenhum dado de usuário ou documento foi consultado.");
     } catch (error) {
