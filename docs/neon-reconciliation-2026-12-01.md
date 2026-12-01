@@ -3,8 +3,8 @@
 > **Status:** diagnóstico e plano de execução. Nenhuma migration foi aplicada ao Neon por este documento.
 >
 > **Data do retrato:** 2026-12-01  
-> **Base de código:** `main` em `bab40a374f241e859749cbb88d8d0c739a2486a2`  
-> **Auditoria consultada:** workflow `Neon Read-only Audit`, run `46742322705`, commit auditado `ce76957f370aada00af6e4adbe7bfbf01b1146b5`, artifact `15539367405`.
+> **Base de código:** `main` em `a28fbe9c15e511bd81357d07cead322da7f1894f`  
+> **Auditoria consultada:** workflow `Neon Read-only Audit`, run `46765209665` (run #4), commit `a28fbe9c15e511bd81357d07cead322da7f1894f`, artifact `15549331620`.
 
 ## 1. Objetivo e limite
 
@@ -37,11 +37,11 @@ O relatório de 2026-12-01 registrou:
 | `public.schema_migrations` | Não encontrada |
 | Schema `auth` | Não apareceu no inventário |
 
-Os indicadores de privilégio inseguros verificados pelo script estavam falsos: a role de auditoria não era superuser, não tinha bypass de RLS, memberships herdadas, privilégios de escrita ou permissões de criação de objetos da aplicação.
+Todos os indicadores de privilégio inseguros retornaram `false`: superuser, criação de databases/roles, memberships, replicação, bypass de RLS, criação/propriedade dos schemas de aplicação, leitura/escrita de relações, escrita em sequences e criação de objetos no database. A auditoria foi concluída em transação `READ ONLY`.
 
 **Limitação sobre o destino:** o JSON não registra hostname/endpoint, project ID ou branch ID do Neon. A validação de identidade comprova a role `cidadao_rag_auditor` e o database `neondb`; a validação do alvo também exige um hostname pertencente a `neon.tech`, mas não vincula o relatório a um projeto/branch específico. Portanto, o artifact sozinho não prova qual branch Neon foi auditada. Essa associação precisa ser confirmada no Neon Console, comparando o endpoint configurado no secret com o projeto/branch pretendido, sem revelar a URL ou credenciais.
 
-**Limitação sobre o inventário:** o relatório inclui nomes, tipos e nullability das colunas, constraints, índices e extensões, mas não coleta defaults de colunas, expressões de geração/identity, estado das sequences nem rótulos do enum `chunk_tier`. O artifact demonstra o estado observado naquele run; não prova, sozinho, que o schema corresponde integralmente à migration `0001`.
+**Cobertura do novo inventário:** o relatório agora inclui defaults, indicadores e expressões de colunas geradas, modo identity, definição estrutural das sequences e rótulos ordenados de enums. Ele não registra hostname/endpoint nem project/branch ID do Neon, e não informa o contador corrente (`last_value`) das sequences. O endpoint ainda precisa ser conferido no Neon Console, comparando o secret com o projeto/branch pretendido, sem expor a URL.
 
 ## 3. Comparação com as migrations versionadas
 
@@ -56,9 +56,17 @@ A migration define quatro tabelas no schema `public`:
 
 A contagem estática das colunas declaradas no arquivo é **31**. O relatório de auditoria encontrou **29 colunas** distribuídas pelas quatro tabelas observadas.
 
-A comparação nominal do JSON identificou exatamente as duas colunas ausentes em `trechos`: `embedding_model` e `embedding_fingerprint`. As outras 29 colunas esperadas aparecem nas quatro tabelas, sem colunas inesperadas; tipos e nullability das 29 colunas presentes coincidem com as declarações de `0001`.
+A comparação nominal do artifact identificou exatamente as duas colunas ausentes em `trechos`: `embedding_model` e `embedding_fingerprint`. As outras 29 colunas esperadas aparecem nas quatro tabelas, sem colunas inesperadas; nomes, tipos e nullability das colunas presentes coincidem com `0001`.
 
-O artifact também registra os quatro índices de chave primária, os dois índices únicos e os três índices secundários esperados: `trechos_tsv_idx` (GIN), `trechos_hnsw_idx` (HNSW com `vector_cosine_ops`) e `trechos_tier_idx` (B-tree). As constraints inventariadas incluem quatro chaves primárias, duas únicas e a FK `trechos.documento_id → documentos.id ON DELETE CASCADE`, além das constraints NOT NULL. Isso confirma a presença dos objetos listados no artifact, mas não certifica expressões de defaults/identity, geração da coluna `tsv`, estado das sequences ou os rótulos do enum `chunk_tier`: esses metadados não são coletados pelo script atual e precisam ser verificados por uma extensão da auditoria somente leitura.
+O inventário detalhado confirmou também:
+
+- Defaults presentes conforme a baseline: `nextval(...)` nos quatro IDs `bigserial`, `now()` nas datas de coleta/criação, `visitante` nos tiers que têm default, `0` nos contadores/custo e `false` em `query_log.respondido`.
+- `trechos.tsv` é `tsvector`, `STORED`, com expressão `setweight(to_tsvector('portuguese'::regconfig, texto), 'A'::"char")`, equivalente à expressão declarada na migration.
+- Quatro sequences vinculadas aos IDs de `documentos`, `eval_golden`, `query_log` e `trechos`. Todas são `bigint`, start 1, incremento 1, mínimo 1, máximo `9223372036854775807`, cache 1 e sem ciclo.
+- Enum `public.chunk_tier` com valores e ordem `visitante`, `assinante`, `admin`.
+- Nove índices: quatro PK, dois únicos e os três índices secundários esperados (`trechos_tsv_idx` GIN, `trechos_hnsw_idx` HNSW com `vector_cosine_ops` e `trechos_tier_idx` B-tree). As constraints incluem quatro PK, duas UNIQUE, uma FK com `ON DELETE CASCADE` e as constraints NOT NULL esperadas.
+
+Assim, nos metadados capturados pelo relatório, o schema observado coincide com `0001` exceto pelas duas colunas de metadados ausentes. O artifact não consulta linhas das tabelas, então não informa quantas linhas seriam afetadas pelo `UPDATE` da migration.
 
 A migration também:
 
@@ -68,7 +76,7 @@ A migration também:
 - cria índices GIN, HNSW e de tier;
 - executa um `UPDATE trechos` para preencher modelo e fingerprint em registros que já tenham embedding e ainda não tenham esses metadados.
 
-Portanto, embora não contenha exclusão de tabelas ou registros, **não é correto tratá-la como uma operação sem escrita de dados**: o `UPDATE` pode alterar metadados de trechos existentes.
+Portanto, embora não contenha exclusão de tabelas ou registros, **não é correto tratá-la como uma operação sem escrita de dados**: o `UPDATE` pode preencher `embedding_model` e `embedding_fingerprint` em trechos já existentes com embedding. A auditoria não consultou dados da aplicação, então a quantidade de linhas afetadas continua desconhecida.
 
 ### 3.2 Migration `0002_better_auth_schema.sql`
 
@@ -109,20 +117,17 @@ O input `enable_neon_load` tem default `false`, mas isso não protege contra uma
 
 ### Gate A — Confirmar o inventário atual
 
-- [ ] Confirmar no Neon Console que o endpoint usado pelo secret `NEON_AUDIT_DATABASE_URL` corresponde ao projeto/branch pretendido; o artifact atual não identifica endpoint ou branch.
-- [ ] Conferir os nomes exatos das quatro tabelas e das 29 colunas, tipos e nullability já presentes no artifact.
-- [ ] Estender a auditoria somente leitura para coletar defaults, expressões de geração/identity, sequences e rótulos do enum `chunk_tier`.
-- [ ] Confirmar a presença e a versão da extensão `vector`.
-- [ ] Confirmar novamente se `auth` e `public.schema_migrations` continuam ausentes.
-- [ ] Se o artifact não estiver disponível ou o banco tiver mudado, gerar novo relatório somente leitura antes de prosseguir.
+- [x] Conferir quatro tabelas e 29 colunas; os metadados presentes correspondem à baseline, exceto pelas duas colunas ausentes.
+- [x] Conferir defaults, coluna gerada `tsv`, parâmetros das quatro sequences e os três rótulos ordenados do enum.
+- [ ] Confirmar no Neon Console o projeto/branch de destino, pois o artifact não contém endpoint/project/branch ID.
+- [ ] Decidir como medir/estimar o efeito do `UPDATE` de metadados sem expor conteúdo das tabelas.
 
 ### Gate B — Produzir o diff estrutural
 
-- [ ] Comparar o inventário real com o resultado esperado de `0001_initial_schema.sql`.
-- [x] Identificar nominalmente as duas colunas de diferença: `trechos.embedding_model` e `trechos.embedding_fingerprint`.
-- [ ] Comparar tipo, dimensão do vetor, nullability, defaults, constraints, índices e enum.
-- [ ] Comparar o schema `auth` com o resultado esperado de `0002_better_auth_schema.sql`.
-- [ ] Registrar cada diferença como: compatível, ausente, divergente ou ainda não verificada.
+- [x] Comparar tipos, dimensão do vetor, nullability, defaults, coluna gerada, sequences, enum, constraints e índices de `0001`; única diferença observada: as duas colunas de metadados ausentes.
+- [x] Confirmar que o schema `auth` e `public.schema_migrations` não aparecem no relatório.
+- [ ] Confirmar o endpoint/projeto/branch do Neon.
+- [ ] Registrar formalmente a estratégia de aplicação e o tratamento do `UPDATE`.
 
 ### Gate C — Testar fora do Neon
 
@@ -169,7 +174,7 @@ A reconciliação estará concluída somente quando:
 4. a operação controlada tiver sido aprovada e executada;
 5. uma nova auditoria somente leitura confirmar o estado final e o histórico de checksums.
 
-Até lá, o estado correto é **schema observado com duas colunas ausentes em `trechos`, inventário complementar ainda incompleto, baseline não reconciliada e migrations no Neon não autorizadas**.
+Até lá, o estado correto é **schema observado compatível com os metadados capturados de `0001`, exceto pelas colunas `trechos.embedding_model` e `trechos.embedding_fingerprint`; schema `auth` e histórico ausentes; projeto/branch do endpoint ainda a confirmar; migrations no Neon não autorizadas**.
 
 ## 7. Pendências documentais relacionadas
 
