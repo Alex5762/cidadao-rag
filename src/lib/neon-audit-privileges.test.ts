@@ -15,7 +15,9 @@ const safeRole: NeonAuditRoleSafety = {
   can_create_application_schema: false,
   owns_application_schema: false,
   can_read_application_data: false,
+  can_read_application_columns: false,
   can_write_application_relations: false,
+  can_write_application_columns: false,
   can_write_application_sequences: false,
 };
 
@@ -31,6 +33,24 @@ describe("Neon read-only role safety", () => {
         can_read_application_data: true,
       })
     ).toContain("can_read_application_data");
+  });
+
+  it("rejects column-level SELECT grants on application data", () => {
+    expect(
+      getUnsafeNeonAuditPrivileges({
+        ...safeRole,
+        can_read_application_columns: true,
+      })
+    ).toContain("can_read_application_columns");
+  });
+
+  it("rejects column-level INSERT or UPDATE grants", () => {
+    expect(
+      getUnsafeNeonAuditPrivileges({
+        ...safeRole,
+        can_write_application_columns: true,
+      })
+    ).toContain("can_write_application_columns");
   });
 
   it("rejects inherited memberships", () => {
