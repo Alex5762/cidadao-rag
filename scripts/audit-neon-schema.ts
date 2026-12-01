@@ -252,7 +252,7 @@ async function main(): Promise<void> {
             sequence_metadata.seqmax AS max_value,
             sequence_metadata.seqmin AS min_value,
             sequence_metadata.seqcache AS cache_size,
-            sequence_metadata.seqcycle AS cycle
+            sequence_metadata.seqcycle AS cycle_option
           FROM pg_class AS sequence_data
           JOIN pg_namespace AS sequence_namespace
             ON sequence_namespace.oid = sequence_data.relnamespace
