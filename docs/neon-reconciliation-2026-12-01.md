@@ -28,6 +28,7 @@ O relatório de 2026-12-01 registrou:
 |---|---|
 | Role da conexão | `cidadao_rag_auditor` |
 | Database | `neondb` |
+| PostgreSQL | `18.7 (3190d2f)` |
 | Transação | `transaction_read_only = on` |
 | Schema encontrado | `public` |
 | Tabelas | 4 |
@@ -38,7 +39,9 @@ O relatório de 2026-12-01 registrou:
 
 Os indicadores de privilégio inseguros verificados pelo script estavam falsos: a role de auditoria não era superuser, não tinha bypass de RLS, memberships herdadas, privilégios de escrita ou permissões de criação de objetos da aplicação.
 
-**Limitação importante:** os totais acima não substituem uma comparação coluna a coluna. O relatório demonstra o estado observado naquele run; não prova, sozinho, que o schema corresponde integralmente à migration `0001`.
+**Limitação sobre o destino:** o JSON não registra hostname/endpoint, project ID ou branch ID do Neon. A validação de identidade comprova a role `cidadao_rag_auditor` e o database `neondb`; a validação do alvo também exige um hostname pertencente a `neon.tech`, mas não vincula o relatório a um projeto/branch específico. Portanto, o artifact sozinho não prova qual branch Neon foi auditada. Essa associação precisa ser confirmada no Neon Console, comparando o endpoint configurado no secret com o projeto/branch pretendido, sem revelar a URL ou credenciais.
+
+**Limitação sobre o inventário:** o relatório inclui nomes, tipos e nullability das colunas, constraints, índices e extensões, mas não coleta defaults de colunas, expressões de geração/identity, estado das sequences nem rótulos do enum `chunk_tier`. O artifact demonstra o estado observado naquele run; não prova, sozinho, que o schema corresponde integralmente à migration `0001`.
 
 ## 3. Comparação com as migrations versionadas
 
@@ -53,7 +56,7 @@ A migration define quatro tabelas no schema `public`:
 
 A contagem estática das colunas declaradas no arquivo é **31**. O relatório de auditoria encontrou **29 colunas** distribuídas pelas quatro tabelas observadas.
 
-Isso representa uma diferença de contagem de duas colunas. Ainda não é possível afirmar quais colunas estão ausentes, se há nomes/tipos diferentes ou se existem diferenças em defaults, nullability, constraints e índices. A comparação detalhada precisa usar o inventário completo do artifact contra o SQL versionado.
+A comparação nominal do JSON identificou exatamente as duas colunas ausentes em `trechos`: `embedding_model` e `embedding_fingerprint`. As outras 29 colunas esperadas aparecem no inventário, distribuídas nas quatro tabelas. O artifact também mostra os índices `trechos_tsv_idx`, `trechos_hnsw_idx` e `trechos_tier_idx`, além das chaves primárias, chave única e chave estrangeira inventariadas. Isso não encerra a comparação: defaults, expressões de geração/identity, sequences e rótulos do enum não são coletados pelo script atual e ainda precisam ser verificados por uma extensão da auditoria somente leitura.
 
 A migration também:
 
@@ -104,8 +107,9 @@ O input `enable_neon_load` tem default `false`, mas isso não protege contra uma
 
 ### Gate A — Confirmar o inventário atual
 
-- [ ] Confirmar que o artifact pertence ao projeto/branch Neon pretendido e que continua disponível.
-- [ ] Conferir os nomes exatos das quatro tabelas, das 29 colunas, tipos, nullability, defaults, constraints e índices.
+- [ ] Confirmar no Neon Console que o endpoint usado pelo secret `NEON_AUDIT_DATABASE_URL` corresponde ao projeto/branch pretendido; o artifact atual não identifica endpoint ou branch.
+- [ ] Conferir os nomes exatos das quatro tabelas e das 29 colunas, tipos e nullability já presentes no artifact.
+- [ ] Estender a auditoria somente leitura para coletar defaults, expressões de geração/identity, sequences e rótulos do enum `chunk_tier`.
 - [ ] Confirmar a presença e a versão da extensão `vector`.
 - [ ] Confirmar novamente se `auth` e `public.schema_migrations` continuam ausentes.
 - [ ] Se o artifact não estiver disponível ou o banco tiver mudado, gerar novo relatório somente leitura antes de prosseguir.
@@ -113,7 +117,7 @@ O input `enable_neon_load` tem default `false`, mas isso não protege contra uma
 ### Gate B — Produzir o diff estrutural
 
 - [ ] Comparar o inventário real com o resultado esperado de `0001_initial_schema.sql`.
-- [ ] Identificar nominalmente as duas colunas de diferença, sem inferir quais sejam apenas pelo total.
+- [x] Identificar nominalmente as duas colunas de diferença: `trechos.embedding_model` e `trechos.embedding_fingerprint`.
 - [ ] Comparar tipo, dimensão do vetor, nullability, defaults, constraints, índices e enum.
 - [ ] Comparar o schema `auth` com o resultado esperado de `0002_better_auth_schema.sql`.
 - [ ] Registrar cada diferença como: compatível, ausente, divergente ou ainda não verificada.
@@ -138,7 +142,7 @@ Não editar migrations já aplicadas e não inserir checksums manualmente como a
 
 ### Gate E — Preparar a operação controlada
 
-- [ ] Confirmar o projeto, branch e database Neon de destino por identidade de conexão.
+- [ ] Confirmar projeto e branch no Neon Console e comparar o endpoint com o secret operacional sem expor credenciais; a identidade de conexão confirma apenas role/database e o domínio Neon.
 - [ ] Fazer backup/snapshot antes de qualquer escrita.
 - [ ] Documentar o procedimento de restauração e o critério para interromper a execução.
 - [ ] Revisar permissões da credencial operacional; a role de auditoria não deve ser reutilizada para escrita.
@@ -163,7 +167,7 @@ A reconciliação estará concluída somente quando:
 4. a operação controlada tiver sido aprovada e executada;
 5. uma nova auditoria somente leitura confirmar o estado final e o histórico de checksums.
 
-Até lá, o estado correto é **schema observado parcialmente compatível, baseline não reconciliada e migrations no Neon não autorizadas**.
+Até lá, o estado correto é **schema observado com duas colunas ausentes em `trechos`, inventário complementar ainda incompleto, baseline não reconciliada e migrations no Neon não autorizadas**.
 
 ## 7. Pendências documentais relacionadas
 
