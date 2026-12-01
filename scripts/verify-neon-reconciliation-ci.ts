@@ -102,8 +102,10 @@ async function main(): Promise<void> {
           documento_id, ordinal, texto, conteudo_hash, embedding,
           embedding_model, embedding_fingerprint
         )
-        SELECT $1, $2, 'trecho sintético ' || $2::text, 'synthetic-hash-' || $2::text,
-          $3::vector, $4, $5
+        SELECT $1::bigint, $2::integer,
+          'trecho sintético ' || $2::integer::text,
+          'synthetic-hash-' || $2::integer::text,
+          $3::vector, $4::text, $5::text
         RETURNING id
       `, [documentId, input.ordinal, input.embedding, input.model, input.fingerprint]);
       const id = result.rows[0]?.id;
