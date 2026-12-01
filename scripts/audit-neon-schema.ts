@@ -1,7 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import { Client } from "pg";
 import { securePostgresClientConfig } from "../src/lib/secure-postgres";
-import { assertNeonReadOnlyAuditTarget } from "../src/lib/neon-audit-target";
+import {
+  assertNeonReadOnlyAuditTarget,
+  getNeonAuditEndpointHostname,
+} from "../src/lib/neon-audit-target";
 import { assertNeonAuditConnectionIdentity } from "../src/lib/neon-audit-identity";
 import { getUnsafeNeonAuditPrivileges, type NeonAuditRoleSafety } from "../src/lib/neon-audit-privileges";
 
@@ -323,7 +326,7 @@ async function main(): Promise<void> {
       const report = {
         generated_at: new Date().toISOString(),
         access_mode: "READ ONLY",
-        endpoint_hostname: new URL(connectionString).hostname.toLowerCase(),
+        endpoint_hostname: getNeonAuditEndpointHostname(connectionString),
         database: {
           name: metadata.database_name,
           role: metadata.role_name,
@@ -360,7 +363,7 @@ async function main(): Promise<void> {
       console.log("Extensões instaladas: " + extensions.rowCount);
       console.log("Sequences inventariadas: " + sequences.rowCount);
       console.log("Valores de enum inventariados: " + enumValues.rowCount);
-      console.log("Endpoint Neon: " + new URL(connectionString).hostname.toLowerCase());
+      console.log("Endpoint Neon: " + getNeonAuditEndpointHostname(connectionString));
       console.log("Histórico de migrations: " + (hasMigrationHistory ? migrationHistory.rows.length + " registros" : "não encontrado"));
       console.log("Nenhum dado de usuário ou documento foi consultado.");
     } catch (error) {
