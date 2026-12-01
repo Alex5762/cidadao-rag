@@ -151,7 +151,7 @@ async function main(): Promise<void> {
             JOIN pg_attribute AS attribute_data
               ON attribute_data.attrelid = relation_data.oid
             WHERE namespace_data.nspname IN ('public', 'auth')
-              AND relation_data.relkind IN ('r', 'p')
+              AND relation_data.relkind IN ('r', 'p', 'v', 'm', 'f')
               AND attribute_data.attnum > 0
               AND NOT attribute_data.attisdropped
               AND (
