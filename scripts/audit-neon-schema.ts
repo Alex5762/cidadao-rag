@@ -247,6 +247,7 @@ async function main(): Promise<void> {
             table_namespace.nspname AS table_schema,
             table_data.relname AS table_name,
             attribute_data.attname AS column_name,
+            pg_catalog.format_type(sequence_metadata.seqtypid, NULL::integer) AS sequence_data_type,
             sequence_metadata.seqstart AS start_value,
             sequence_metadata.seqincrement AS increment_by,
             sequence_metadata.seqmax AS max_value,
