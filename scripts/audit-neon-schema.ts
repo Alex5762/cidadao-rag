@@ -176,6 +176,15 @@ async function main(): Promise<void> {
               ON namespace_data.oid = sequence_data.relnamespace
             WHERE namespace_data.nspname IN ('public', 'auth')
               AND sequence_data.relkind = 'S'
+              AND has_sequence_privilege(current_user, sequence_data.oid, 'SELECT')
+          ) AS can_read_application_sequences,
+          EXISTS (
+            SELECT 1
+            FROM pg_class AS sequence_data
+            JOIN pg_namespace AS namespace_data
+              ON namespace_data.oid = sequence_data.relnamespace
+            WHERE namespace_data.nspname IN ('public', 'auth')
+              AND sequence_data.relkind = 'S'
               AND (
                 sequence_data.relowner = role_data.oid
                 OR has_sequence_privilege(current_user, sequence_data.oid, 'USAGE')
