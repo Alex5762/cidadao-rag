@@ -12,6 +12,7 @@ export interface NeonAuditRoleSafety {
   can_read_application_columns: boolean;
   can_write_application_relations: boolean;
   can_write_application_columns: boolean;
+  can_read_application_sequences: boolean;
   can_write_application_sequences: boolean;
 }
 
