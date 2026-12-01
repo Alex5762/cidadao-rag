@@ -94,42 +94,26 @@ async function main(): Promise<void> {
     async function insertChunk(input: {
       ordinal: number;
       embedding: string | null;
-      model: string | null;
-      fingerprint: string | null;
     }): Promise<string> {
       const result = await client.query<{ id: string }>(`
         INSERT INTO public.trechos (
-          documento_id, ordinal, texto, conteudo_hash, embedding,
-          embedding_model, embedding_fingerprint
+          documento_id, ordinal, texto, conteudo_hash, embedding
         )
         SELECT $1::bigint, $2::integer,
           'trecho sintético ' || $2::integer::text,
           'synthetic-hash-' || $2::integer::text,
-          $3::vector, $4::text, $5::text
+          $3::vector
         RETURNING id
-      `, [documentId, input.ordinal, input.embedding, input.model, input.fingerprint]);
+      `, [documentId, input.ordinal, input.embedding]);
       const id = result.rows[0]?.id;
       requireCondition(id, "Não foi possível inserir trecho sintético.");
       return id;
     }
 
     const ids = {
-      bothMissing: await insertChunk({
-        ordinal: 1, embedding: vectorLiteral, model: null, fingerprint: null
-      }),
-      partialModel: await insertChunk({
-        ordinal: 2, embedding: vectorLiteral, model: "custom-model", fingerprint: null
-      }),
-      noEmbedding: await insertChunk({
-        ordinal: 3, embedding: null, model: null, fingerprint: null
-      }),
-      partialFingerprint: await insertChunk({
-        ordinal: 4, embedding: vectorLiteral, model: null, fingerprint: "custom-fingerprint"
-      }),
-      bothPresent: await insertChunk({
-        ordinal: 5, embedding: vectorLiteral, model: "preserved-model",
-        fingerprint: "preserved-fingerprint"
-      }),
+      firstEmbedded: await insertChunk({ ordinal: 1, embedding: vectorLiteral }),
+      secondEmbedded: await insertChunk({ ordinal: 2, embedding: vectorLiteral }),
+      noEmbedding: await insertChunk({ ordinal: 3, embedding: null }),
     };
 
     const firstRun = await runMigrations(client, migrationDirectory);
@@ -172,38 +156,19 @@ async function main(): Promise<void> {
     `, [Object.values(ids)]);
     const chunkById = new Map(chunkRows.rows.map((row) => [row.id, row]));
 
-    const updated = chunkById.get(ids.bothMissing);
-    requireCondition(
-      updated?.embedding_model === EXPECTED_MODEL &&
-        updated.embedding_fingerprint === EXPECTED_FINGERPRINT,
-      "A linha sintética com embedding e ambos metadados ausentes deve receber os valores fixos da 0001."
-    );
-
-    const partialModel = chunkById.get(ids.partialModel);
-    requireCondition(
-      partialModel?.embedding_model === "custom-model" &&
-        partialModel.embedding_fingerprint === null,
-      "A linha com model existente e fingerprint ausente deve permanecer inalterada."
-    );
+    for (const id of [ids.firstEmbedded, ids.secondEmbedded]) {
+      const updated = chunkById.get(id);
+      requireCondition(
+        updated?.embedding_model === EXPECTED_MODEL &&
+          updated.embedding_fingerprint === EXPECTED_FINGERPRINT,
+        "Cada linha sintética com embedding deve receber os metadados fixos da 0001."
+      );
+    }
 
     const noEmbedding = chunkById.get(ids.noEmbedding);
     requireCondition(
       noEmbedding?.embedding_model === null && noEmbedding.embedding_fingerprint === null,
       "A linha sem embedding não deve receber metadados."
-    );
-
-    const partialFingerprint = chunkById.get(ids.partialFingerprint);
-    requireCondition(
-      partialFingerprint?.embedding_model === null &&
-        partialFingerprint.embedding_fingerprint === "custom-fingerprint",
-      "A linha com fingerprint existente e model ausente deve permanecer inalterada."
-    );
-
-    const bothPresent = chunkById.get(ids.bothPresent);
-    requireCondition(
-      bothPresent?.embedding_model === "preserved-model" &&
-        bothPresent.embedding_fingerprint === "preserved-fingerprint",
-      "Metadados já preenchidos devem ser preservados."
     );
 
     const authTables = await client.query<{ table_name: string }>(`
@@ -290,7 +255,7 @@ async function main(): Promise<void> {
     );
 
     console.log(
-      "Reconciliação validada em PostgreSQL descartável: fixture legado 4 tabelas/29 colunas; 0001 adicionou as duas colunas e atualizou somente a linha sintética elegível; 0002 criou auth; checksums conferidos; rollback e idempotência aprovados."
+      "Reconciliação validada em PostgreSQL descartável: fixture legado 4 tabelas/29 colunas; 0001 adicionou as duas colunas e atualizou somente as linhas sintéticas com embedding; 0002 criou auth; checksums conferidos; rollback e idempotência aprovados."
     );
   } finally {
     if (connected) await client.end();
