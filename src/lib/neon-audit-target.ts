@@ -37,3 +37,12 @@ export function assertNeonReadOnlyAuditTarget(connectionString: string): string 
 
   return connectionString;
 }
+
+/**
+ * Returns only the validated Neon hostname; it never includes credentials,
+ * database path, or connection parameters.
+ */
+export function getNeonAuditEndpointHostname(connectionString: string): string {
+  assertNeonReadOnlyAuditTarget(connectionString);
+  return new URL(connectionString).hostname.toLowerCase();
+}
