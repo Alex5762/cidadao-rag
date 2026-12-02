@@ -144,6 +144,7 @@ async function main(): Promise<void> {
 
     const searchPathCheck = await client.query<{
       current_schema: string;
+      configured_search_path: string;
       public_history: boolean;
       shadow_history: boolean;
       shadow_documents: boolean;
@@ -151,6 +152,7 @@ async function main(): Promise<void> {
     }>(`
       SELECT
         current_schema() AS current_schema,
+        current_setting('search_path') AS configured_search_path,
         to_regclass('public.schema_migrations') IS NOT NULL AS public_history,
         to_regclass('migration_runner_shadow.schema_migrations') IS NOT NULL AS shadow_history,
         to_regclass('migration_runner_shadow.documentos') IS NOT NULL AS shadow_documents,
@@ -158,11 +160,27 @@ async function main(): Promise<void> {
     `);
     requireCondition(
       searchPathCheck.rows[0]?.current_schema === "public" &&
+        searchPathCheck.rows[0]?.configured_search_path === "public, pg_temp" &&
         searchPathCheck.rows[0]?.public_history === true &&
         searchPathCheck.rows[0]?.shadow_history === false &&
         searchPathCheck.rows[0]?.shadow_documents === false &&
         searchPathCheck.rows[0]?.temp_trechos_exists === true,
       "O runner deve priorizar public sobre o schema alternativo e pg_temp, mantendo o histórico e as tabelas no schema correto."
+    );
+
+    const temporaryChunk = await client.query<{
+      embedding_model: string | null;
+      embedding_fingerprint: string | null;
+    }>(`
+      SELECT embedding_model, embedding_fingerprint
+      FROM pg_temp.trechos
+      WHERE id = 999999
+    `);
+    requireCondition(
+      temporaryChunk.rows.length === 1 &&
+        temporaryChunk.rows[0]?.embedding_model === null &&
+        temporaryChunk.rows[0]?.embedding_fingerprint === null,
+      "O backfill não deve atualizar a tabela temporária homônima; deve atingir public.trechos."
     );
 
     const columnsAfter = await client.query<{ column_count: string }>(`
