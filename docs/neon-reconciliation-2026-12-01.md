@@ -184,11 +184,12 @@ A reconciliação estará concluída somente quando:
 
 Até lá, o estado correto é **schema observado compatível com os metadados capturados de `0001`, exceto pelas colunas `trechos.embedding_model` e `trechos.embedding_fingerprint`; schema `auth` e histórico ausentes; projeto/branch do endpoint ainda a confirmar; migrations no Neon não autorizadas**.
 
-## 7. Pendências documentais relacionadas
+## 7. Atualização documental relacionada
 
-- A PR #1 (`docs: estado do projeto + crônica técnica do dia 1`) permanece aberta e seus arquivos foram escritos em 2026-11-29. Não mesclar sem atualizar os trechos sobre migrations, estado do banco e roadmap.
-- O README afirma que o gate de recall bloqueia merge no CI, mas `.github/workflows/eval.yml` usa `continue-on-error: true` em eventos `pull_request`. A descrição do README deve ser alinhada ao comportamento real do workflow.
-- A Fase 2/Fase 3 do README precisa ser revisada com base no código e nos workflows atuais antes de marcar qualquer fase como concluída.
+- A PR #1 (`docs: estado do projeto + crônica técnica do dia 1`) foi fechada em 2026-12-02 como substituída, sem merge. Sua atualização documental foi refeita diretamente sobre a `main` na PR #33.
+- A PR #33 (`docs: atualizar estado real do projeto e roadmap`) atualiza o README, adiciona `docs/ESTADO.md` e `docs/JORNADA.md`, e corrige a descrição do pacote em `package.json`. Seus checks CI #119 (`quality` e `auth-schema`) e Eval #85 (`recall`) concluíram com sucesso; a PR permanece aberta, aguardando decisão de merge.
+- O README atualizado na PR #33 descreve corretamente que a avaliação em pull requests é report-only e que o dispatch manual aplica o limite estrito. Também distingue baseline lexical implementada de busca híbrida ainda pendente.
+- A PR #32 permanece focada neste relatório de reconciliação Neon; a PR #33 trata do estado geral do projeto e do roadmap. As duas alterações são complementares e não devem ser consideradas merged até que cada PR seja aprovada e integrada separadamente.
 
 ## Referências internas
 
