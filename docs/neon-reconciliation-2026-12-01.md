@@ -191,9 +191,9 @@ Até lá, o estado correto é **schema observado compatível com os metadados ca
 ## 7. Atualização documental relacionada
 
 - A PR #1 (`docs: estado do projeto + crônica técnica do dia 1`) foi fechada em 2026-12-02 como substituída, sem merge. Sua atualização documental foi refeita diretamente sobre a `main` na PR #33.
-- A PR #33 (`docs: atualizar estado real do projeto e roadmap`) atualiza o README, adiciona `docs/ESTADO.md` e `docs/JORNADA.md`, e corrige a descrição do pacote em `package.json`. Seus checks CI #119 (`quality` e `auth-schema`) e Eval #85 (`recall`) concluíram com sucesso; a PR permanece aberta, aguardando decisão de merge.
-- O README atualizado na PR #33 descreve corretamente que a avaliação em pull requests é report-only e que o dispatch manual aplica o limite estrito. Também distingue baseline lexical implementada de busca híbrida ainda pendente.
-- A PR #32 permanece focada neste relatório de reconciliação Neon; a PR #33 trata do estado geral do projeto e do roadmap. As duas alterações são complementares e não devem ser consideradas merged até que cada PR seja aprovada e integrada separadamente.
+- A PR #33 (`docs: atualizar estado real do projeto e roadmap`) atualiza o README, adiciona `docs/ESTADO.md` e `docs/JORNADA.md`, e corrige a descrição do pacote em `package.json`. Na revisão desta documentação, seus checks CI #119 (`quality` e `auth-schema`) e Eval #85 (`recall`) haviam concluído com sucesso.
+- O README atualizado na PR #33 descreve que a avaliação em pull requests é report-only e que o dispatch manual aplica o limite estrito. Também distingue baseline lexical implementada de busca híbrida ainda pendente.
+- Este relatório mantém escopo específico na reconciliação do schema Neon; a PR #33 trata do estado geral do projeto e do roadmap. As alterações são complementares, mas independentes, e exigem revisão própria antes de qualquer integração.
 
 ## Referências internas
 
