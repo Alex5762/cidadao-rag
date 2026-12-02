@@ -116,6 +116,21 @@ async function main(): Promise<void> {
       noEmbedding: await insertChunk({ ordinal: 3, embedding: null }),
     };
 
+    // A temporary relation can shadow unqualified table names unless pg_temp
+    // is explicitly placed after public in the runner's search_path.
+    await client.query(`
+      CREATE TEMP TABLE trechos (
+        id bigint,
+        embedding vector(768),
+        embedding_model text,
+        embedding_fingerprint text
+      )
+    `);
+    await client.query(`
+      INSERT INTO pg_temp.trechos (id, embedding)
+      VALUES (999999, $1::vector)
+    `, [vectorLiteral]);
+
     // Simulate a caller/role with a non-public schema first in search_path.
     // The runner must still create migration history and application objects in public.
     await client.query("CREATE SCHEMA migration_runner_shadow");
@@ -132,19 +147,22 @@ async function main(): Promise<void> {
       public_history: boolean;
       shadow_history: boolean;
       shadow_documents: boolean;
+      temp_trechos_exists: boolean;
     }>(`
       SELECT
         current_schema() AS current_schema,
         to_regclass('public.schema_migrations') IS NOT NULL AS public_history,
         to_regclass('migration_runner_shadow.schema_migrations') IS NOT NULL AS shadow_history,
-        to_regclass('migration_runner_shadow.documentos') IS NOT NULL AS shadow_documents
+        to_regclass('migration_runner_shadow.documentos') IS NOT NULL AS shadow_documents,
+        to_regclass('pg_temp.trechos') IS NOT NULL AS temp_trechos_exists
     `);
     requireCondition(
       searchPathCheck.rows[0]?.current_schema === "public" &&
         searchPathCheck.rows[0]?.public_history === true &&
         searchPathCheck.rows[0]?.shadow_history === false &&
-        searchPathCheck.rows[0]?.shadow_documents === false,
-      "O runner deve fixar public e não criar histórico/tabelas no schema que estava primeiro no search_path."
+        searchPathCheck.rows[0]?.shadow_documents === false &&
+        searchPathCheck.rows[0]?.temp_trechos_exists === true,
+      "O runner deve priorizar public sobre o schema alternativo e pg_temp, mantendo o histórico e as tabelas no schema correto."
     );
 
     const columnsAfter = await client.query<{ column_count: string }>(`
