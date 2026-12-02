@@ -116,10 +116,35 @@ async function main(): Promise<void> {
       noEmbedding: await insertChunk({ ordinal: 3, embedding: null }),
     };
 
+    // Simulate a caller/role with a non-public schema first in search_path.
+    // The runner must still create migration history and application objects in public.
+    await client.query("CREATE SCHEMA migration_runner_shadow");
+    await client.query("SET search_path TO migration_runner_shadow, public");
+
     const firstRun = await runMigrations(client, migrationDirectory);
     requireCondition(
       firstRun.total === 2 && firstRun.applied === 2,
       "A primeira execução deve aplicar exatamente as migrations 0001 e 0002 no schema legado."
+    );
+
+    const searchPathCheck = await client.query<{
+      current_schema: string;
+      public_history: boolean;
+      shadow_history: boolean;
+      shadow_documents: boolean;
+    }>(`
+      SELECT
+        current_schema() AS current_schema,
+        to_regclass('public.schema_migrations') IS NOT NULL AS public_history,
+        to_regclass('migration_runner_shadow.schema_migrations') IS NOT NULL AS shadow_history,
+        to_regclass('migration_runner_shadow.documentos') IS NOT NULL AS shadow_documents
+    `);
+    requireCondition(
+      searchPathCheck.rows[0]?.current_schema === "public" &&
+        searchPathCheck.rows[0]?.public_history === true &&
+        searchPathCheck.rows[0]?.shadow_history === false &&
+        searchPathCheck.rows[0]?.shadow_documents === false,
+      "O runner deve fixar public e não criar histórico/tabelas no schema que estava primeiro no search_path."
     );
 
     const columnsAfter = await client.query<{ column_count: string }>(`
