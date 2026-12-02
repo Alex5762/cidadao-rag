@@ -78,6 +78,10 @@ A migration também:
 
 Portanto, embora não contenha exclusão de tabelas ou registros, **não é correto tratá-la como uma operação sem escrita de dados**: o `UPDATE` pode preencher `embedding_model` e `embedding_fingerprint` em trechos já existentes com embedding. A auditoria não consultou dados da aplicação, então a quantidade de linhas afetadas continua desconhecida.
 
+**Evidência histórica sobre a origem esperada dos vetores:** o loader versionado no commit `91d5b69768bbb0c60039624d8fdc89890de40581` usava `gemini-embedding-001`, 768 dimensões, endpoint `v1beta`, tarefa `RETRIEVAL_DOCUMENT` e `outputDimensionality=768`. O perfil atual em `src/lib/embedding-profile.ts` mantém esses mesmos parâmetros; o teste `src/lib/embedding-profile.test.ts` confirma que seu fingerprint é exatamente `7926e0d20adff12e9923fa9e570a4d7a7c6d1658ab06d74e49ca12dd4d2fa068`, o valor usado no UPDATE da migration. Isso dá suporte à identidade que a migration atribui aos vetores produzidos pelo loader histórico do próprio projeto.
+
+**Limite importante:** essa evidência prova o perfil configurado no loader versionado, não a procedência individual de cada vetor armazenado no Neon. Como a auditoria não leu linhas e o schema legado não tinha colunas de identidade, não há confirmação por registro de que todos os vetores existentes foram produzidos exclusivamente por esse loader. Se houve gravação externa ou outro gerador, o UPDATE os classificaria incorretamente. A contagem de linhas que atendem ao predicado do UPDATE também continua desconhecida.
+
 ### 3.2 Migration `0002_better_auth_schema.sql`
 
 A migration cria o schema `auth`, quatro tabelas do Better Auth (`user`, `session`, `account` e `verification`) e seus índices.
