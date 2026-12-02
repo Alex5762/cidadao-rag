@@ -119,7 +119,7 @@ describe("migrations", () => {
     const result = await runMigrations(fake.client, directory);
 
     expect(result).toEqual({ applied: 2, total: 2 });
-    expect(fake.statements[0]).toBe("SET search_path TO public");
+    expect(fake.statements[0]).toBe("SET search_path TO public, pg_temp");
     expect(fake.executedMigrations).toEqual([
       "CREATE TABLE migration_one (id integer);",
       "CREATE TABLE migration_two (id integer);",
