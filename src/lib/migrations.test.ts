@@ -44,11 +44,11 @@ function fakeClient(
     const statement = sql.trim();
     statements.push(statement);
 
-    if (statement.startsWith("SELECT version, filename, checksum FROM schema_migrations")) {
+    if (statement.startsWith("SELECT version, filename, checksum FROM public.schema_migrations")) {
       return { rows: applied, rowCount: applied.length };
     }
 
-    if (statement.startsWith("INSERT INTO schema_migrations")) {
+    if (statement.startsWith("INSERT INTO public.schema_migrations")) {
       applied.push({
         version: String(values?.[0]),
         filename: String(values?.[1]),
@@ -119,6 +119,7 @@ describe("migrations", () => {
     const result = await runMigrations(fake.client, directory);
 
     expect(result).toEqual({ applied: 2, total: 2 });
+    expect(fake.statements[0]).toBe("SET search_path TO public");
     expect(fake.executedMigrations).toEqual([
       "CREATE TABLE migration_one (id integer);",
       "CREATE TABLE migration_two (id integer);",
