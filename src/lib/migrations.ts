@@ -106,7 +106,7 @@ export async function runMigrations(
 ): Promise<MigrationRunResult> {
   // Keep all unqualified migration objects and the history table in public,
   // regardless of a caller-provided or role-level search_path.
-  await client.query("SET search_path TO public");
+  await client.query("SET search_path TO public, pg_temp");
   await client.query("SELECT pg_advisory_lock($1::bigint)", [MIGRATION_LOCK_ID]);
   let operationFailed = false;
 
