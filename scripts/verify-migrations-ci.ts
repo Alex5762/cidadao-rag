@@ -47,7 +47,7 @@ async function main(): Promise<void> {
 
     const sourceMigrations = await loadMigrations(migrationDirectory);
     const history = await client.query<{ version: string; filename: string; checksum: string }>(
-      "SELECT version, filename, checksum FROM schema_migrations ORDER BY version"
+      "SELECT version, filename, checksum FROM public.schema_migrations ORDER BY version"
     );
     requireCondition(
       history.rows.length === sourceMigrations.length &&
