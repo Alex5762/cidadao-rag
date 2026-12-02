@@ -104,12 +104,15 @@ export async function runMigrations(
   client: Pick<Client, "query">,
   directory: string
 ): Promise<MigrationRunResult> {
+  // Keep all unqualified migration objects and the history table in public,
+  // regardless of a caller-provided or role-level search_path.
+  await client.query("SET search_path TO public");
   await client.query("SELECT pg_advisory_lock($1::bigint)", [MIGRATION_LOCK_ID]);
   let operationFailed = false;
 
   try {
     await client.query(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
+      CREATE TABLE IF NOT EXISTS public.schema_migrations (
         version text PRIMARY KEY,
         filename text NOT NULL,
         checksum text NOT NULL,
@@ -119,7 +122,7 @@ export async function runMigrations(
 
     const migrations = await loadMigrations(directory);
     const historyResult = await client.query(
-      "SELECT version, filename, checksum FROM schema_migrations ORDER BY version"
+      "SELECT version, filename, checksum FROM public.schema_migrations ORDER BY version"
     );
     const applied = historyResult.rows as AppliedMigration[];
 
@@ -135,7 +138,7 @@ export async function runMigrations(
         // SQL de migration é versionado e confiável; não recebe interpolação de parâmetros.
         await client.query(migration.sql);
         await client.query(
-          "INSERT INTO schema_migrations (version, filename, checksum) VALUES ($1, $2, $3)",
+          "INSERT INTO public.schema_migrations (version, filename, checksum) VALUES ($1, $2, $3)",
           [migration.version, migration.filename, migration.checksum]
         );
       });
