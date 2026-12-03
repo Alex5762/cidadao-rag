@@ -60,9 +60,10 @@ Não configure esse segredo com uma URL do usuário proprietário, nem copie os 
 ## Executar
 
 1. Abra **Actions → Neon Read-only Audit**.
-2. Selecione **Run workflow**.
-3. Marque `confirm_read_only` somente depois de conferir que o secret usa a role dedicada.
-4. Consulte o artefato `neon-readonly-schema-audit`.
+2. Clique em **Run workflow**.
+3. No seletor **Branch**, escolha `feat/neon-audit-endpoint-identity` para executar a versão que registra o `compute_endpoint_id` sanitizado. A definição do workflow já existe na branch padrão, então o GitHub permite selecionar essa referência para a execução manual.
+4. Marque `confirm_read_only` somente depois de confirmar que o secret `NEON_AUDIT_DATABASE_URL` usa a role dedicada `cidadao_rag_auditor`.
+5. Consulte o artefato `neon-readonly-schema-audit`; ele deverá conter apenas `endpoint.compute_endpoint_id` e `endpoint.pooled`, sem hostname completo, região ou credenciais.
 
 O workflow não roda em push nem em pull request. O script valida que o hostname pertence ao Neon, rejeita parâmetros que possam redirecionar a conexão e abre uma transação PostgreSQL `BEGIN READ ONLY`. Também interrompe a auditoria se a role tiver memberships herdadas, privilégios de criação, propriedade ou permissões de escrita em tabelas, views, materialized views, foreign tables, sequences ou triggers dos schemas de aplicação.
 
