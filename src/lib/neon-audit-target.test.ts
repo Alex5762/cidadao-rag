@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { assertNeonReadOnlyAuditTarget } from "./neon-audit-target";
+import {
+  assertNeonReadOnlyAuditTarget,
+  getNeonAuditEndpointMetadata,
+} from "./neon-audit-target";
 
 describe("assertNeonReadOnlyAuditTarget", () => {
   it("aceita endpoints PostgreSQL Neon com sslmode=require", () => {
@@ -35,4 +38,48 @@ describe("assertNeonReadOnlyAuditTarget", () => {
       ).toThrow("sobrescrever o destino");
     }
   );
+});
+
+
+describe("getNeonAuditEndpointMetadata", () => {
+  it("retorna somente o ID do compute endpoint para conexão direta", () => {
+    expect(
+      getNeonAuditEndpointMetadata(
+        "postgresql://auditor:secret@ep-cool-darkness-a1b2c3d4.us-east-2.aws.neon.tech/neondb?sslmode=require"
+      )
+    ).toEqual({
+      compute_endpoint_id: "ep-cool-darkness-a1b2c3d4",
+      pooled: false,
+    });
+  });
+
+  it("remove o sufixo -pooler sem alterar o ID do compute", () => {
+    expect(
+      getNeonAuditEndpointMetadata(
+        "postgresql://auditor:secret@ep-cool-darkness-a1b2c3d4-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+      )
+    ).toEqual({
+      compute_endpoint_id: "ep-cool-darkness-a1b2c3d4",
+      pooled: true,
+    });
+  });
+
+  it("não devolve hostname, região, URL ou credenciais", () => {
+    const metadata = getNeonAuditEndpointMetadata(
+      "postgresql://auditor:secret@ep-cool-darkness-a1b2c3d4-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    );
+
+    expect(Object.keys(metadata).sort()).toEqual(["compute_endpoint_id", "pooled"]);
+    expect(JSON.stringify(metadata)).not.toContain("secret");
+    expect(JSON.stringify(metadata)).not.toContain("neon.tech");
+    expect(JSON.stringify(metadata)).not.toContain("us-east-2");
+  });
+
+  it("rejeita endpoint Neon cujo primeiro rótulo não tenha formato de compute ID", () => {
+    expect(() =>
+      getNeonAuditEndpointMetadata(
+        "postgresql://auditor:secret@database.neon.tech/neondb"
+      )
+    ).toThrow("ID do compute endpoint");
+  });
 });
