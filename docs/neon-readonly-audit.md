@@ -75,6 +75,10 @@ O workflow não roda em push nem em pull request. O script valida que o hostname
 - Extensões instaladas, incluindo pgvector.
 - Histórico `public.schema_migrations`, se existir.
 
+O relatório também registra somente o `compute_endpoint_id` extraído do primeiro rótulo do hostname e um booleano `pooled`. O hostname completo, a região, a URL e as credenciais não são gravados. O sufixo `-pooler` é removido do ID para que conexões diretas e pooladas do mesmo compute tenham a mesma identificação.
+
+Para conferir o destino, abra o projeto no Neon Console, clique em **Connect** e selecione a branch, compute, database e role pretendidos. Compare o `compute_endpoint_id` do artifact com o ID exibido no hostname dessa conexão; confirme também o nome da branch mostrado no modal. O ID do compute, sozinho, não substitui a confirmação do nome do projeto e da branch.
+
 O relatório não consulta linhas de usuários, documentos, sessões, tokens ou embeddings. A auditoria aborta se a role ainda tiver SELECT em qualquer tabela, view, materialized view ou foreign table da aplicação; a única exceção é `public.schema_migrations`, cujo conteúdo contém somente metadados de migrations. Assim, apenas lê o catálogo do PostgreSQL e esse histórico restrito. Também não inclui URL, senha ou outros parâmetros secretos da conexão.
 
 ## Próxima decisão
