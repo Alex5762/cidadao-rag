@@ -1,7 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import { Client } from "pg";
 import { securePostgresClientConfig } from "../src/lib/secure-postgres";
-import { assertNeonReadOnlyAuditTarget } from "../src/lib/neon-audit-target";
+import {
+  assertNeonReadOnlyAuditTarget,
+  getNeonAuditEndpointMetadata,
+} from "../src/lib/neon-audit-target";
 import { assertNeonAuditConnectionIdentity } from "../src/lib/neon-audit-identity";
 import { getUnsafeNeonAuditPrivileges, type NeonAuditRoleSafety } from "../src/lib/neon-audit-privileges";
 
@@ -307,6 +310,7 @@ async function main(): Promise<void> {
       const report = {
         generated_at: new Date().toISOString(),
         access_mode: "READ ONLY",
+        endpoint: getNeonAuditEndpointMetadata(connectionString),
         database: {
           name: metadata.database_name,
           role: metadata.role_name,
