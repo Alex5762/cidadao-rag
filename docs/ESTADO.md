@@ -1,6 +1,6 @@
 # Estado do projeto — Cidadão RAG
 
-> Atualizado em 2026-12-01. Este documento registra o estado observado no código da `main` após o merge da PR #31. Métricas históricas estão identificadas como históricas; não representam uma leitura em tempo real do Neon.
+> Atualizado em 2026-12-03. Este documento registra o estado observado no código da `main` após o merge da PR #31. Métricas históricas estão identificadas como históricas; não representam uma leitura em tempo real do Neon.
 
 ## O que é
 
@@ -73,22 +73,33 @@ O diretório `db/migrations/` é a fonte versionada do schema. O runner mantém 
 - O job `auth-schema` também compara a migration Better Auth com o schema gerado pelo CLI oficial em banco descartável.
 - Nenhum desses testes aplica DDL ou DML no Neon real.
 
-### Evidências da auditoria read-only de 2026-12-01
+### Evidências das auditorias read-only de 2026-12-01 e 2026-12-03
 
-A execução de auditoria somente leitura registrada como run #4 (artifact #15549331620) observou PostgreSQL 18.7, pgvector 0.8.7 e schema `public` com quatro tabelas e 29 colunas. Não encontrou `public.schema_migrations` nem schema `auth`.
+A auditoria de 2026-12-01 observou PostgreSQL 18.7, pgvector 0.8.7 e schema `public` com quatro tabelas e 29 colunas. Não encontrou `public.schema_migrations` nem schema `auth`.
 
-A migration `0001_initial_schema.sql` define 31 colunas; a auditoria não encontrou duas colunas de metadados em `trechos`: `embedding_model` e `embedding_fingerprint`. A migration `0001` contém também um UPDATE para metadados dos trechos que já possuem embedding; a auditoria não leu linhas nem mediu quantos registros seriam afetados.
+A auditoria mais recente foi executada pelo workflow **Neon Read-only Audit**, run [#47140921505](https://github.com/Alex5762/cidadao-rag/actions/runs/47140921505), concluída com sucesso em 2026-12-03 às 15:38 UTC (12:38 BRT). O artifact `neon-readonly-schema-audit` registrou:
 
-A migration `0002_better_auth_schema.sql` cria o schema `auth` e as tabelas Better Auth. Como o histórico de migrations não foi encontrado e a migration não é segura para execução cega sobre um destino desconhecido, não deve ser aplicada sem um plano de adoção aprovado.
+- Modo `READ ONLY`, com `transaction_read_only = on`.
+- Database `neondb`, role `cidadao_rag_auditor` e PostgreSQL 18.7.
+- Compute endpoint ID sanitizado `ep-dry-shape-bdhsclbf`, com `pooled = true`. A execução usou a branch GitHub `feat/neon-audit-endpoint-identity`, commit `170d38abdafea55662a9e2dacbb13b98de5f6cc9`; isso **não identifica a branch do banco Neon**.
+- Apenas o schema `public`, com quatro tabelas e 29 colunas; sem `public.schema_migrations` e sem schema `auth`.
+- As colunas `embedding_model` e `embedding_fingerprint` continuam ausentes em `public.trechos`.
+- Todos os indicadores verificados de privilégios perigosos da role estavam falsos: superuser, criação de banco/roles, memberships, replicação, bypass RLS, criação de schema/objetos e escrita em relações/sequências.
 
-O artifact de auditoria não identificou hostname/endpoint, project ID ou branch ID do Neon. A identidade do destino precisa ser confirmada no Console da Neon, comparando o endpoint com a configuração operacional sem expor a URL ou credenciais.
+O artifact não contém hostname completo, região, URL, credenciais, project ID ou branch ID. O endpoint ID é um identificador para conferência, não prova isolada do projeto ou da branch. **A Gate A permanece parcialmente concluída:** é necessário comparar esse ID no Neon Console e confirmar explicitamente o projeto e o nome da branch pretendidos.
+
+A migration `0001_initial_schema.sql` define as colunas `embedding_model` e `embedding_fingerprint`, ausentes na auditoria. Ela também contém um UPDATE que preenche esses metadados em linhas com embedding e metadados nulos. Nenhuma auditoria leu linhas da aplicação nem mediu quantos registros seriam afetados. A consulta agregada de contagem continua pendente, condicionada à confirmação do destino e ao uso de credencial operacional apropriada em modo somente leitura; não se deve ampliar os privilégios da role de auditoria para isso.
+
+A migration `0002_better_auth_schema.sql` cria o schema `auth` e as tabelas Better Auth. Como o histórico de migrations não foi encontrado, não deve ser aplicada cegamente sobre um destino ainda não confirmado.
+
+A correção de identidade do endpoint está na PR #35, ainda não integrada à `main` no registro desta atualização. A execução da auditoria foi feita selecionando essa branch GitHub no workflow manual. A branch GitHub escolhida para o workflow e a branch de banco Neon são conceitos distintos.
 
 ## Gates para qualquer escrita no Neon
 
 | Gate | Objetivo | Estado |
 |---|---|---|
-| A | Confirmar inequivocamente projeto, branch e banco de destino | Pendente |
-| B | Fechar diff estrutural e plano de impacto do UPDATE de metadados | Pendente |
+| A | Confirmar inequivocamente projeto, branch e banco de destino | Parcial — endpoint ID obtido; falta confirmar projeto e branch no Neon Console |
+| B | Fechar diff estrutural e plano de impacto do UPDATE de metadados | Parcial — duas colunas ausentes identificadas; volume do UPDATE ainda não medido |
 | C | Testar reconciliação em fixture sintética isolada | Concluído pela PR #31 |
 | D | Escolher e documentar estratégia de baseline/migration forward | Pendente |
 | E | Backup/snapshot, rollback testado, credencial mínima, plano exato e autorização explícita | Pendente |
