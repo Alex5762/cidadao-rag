@@ -60,6 +60,14 @@ A auditoria de 2026-12-01 observou quatro tabelas e 29 colunas no schema `public
 
 A identidade exata do destino não estava no artifact read-only. Por isso, a reconciliação real permaneceu bloqueada por gates de identificação do destino, diff estrutural, decisão de baseline, backup/rollback e autorização explícita. Nenhuma escrita no Neon foi realizada durante essa etapa.
 
+## Continuação — 2026-12-03: identidade do endpoint e estado da reconciliação
+
+Uma nova auditoria read-only foi executada pela run [#47140921505](https://github.com/Alex5762/cidadao-rag/actions/runs/47140921505), com sucesso. O relatório continuou restrito a metadados estruturais e registrou database `neondb`, role `cidadao_rag_auditor`, PostgreSQL 18.7, quatro tabelas e 29 colunas em `public`, sem histórico de migrations e sem schema `auth`.
+
+A melhoria da PR #35 permitiu registrar apenas o compute endpoint ID `ep-dry-shape-bdhsclbf` e `pooled: true`, sem armazenar hostname completo, região, URL ou credenciais. A execução foi disparada pela branch GitHub `feat/neon-audit-endpoint-identity`; isso não comprova o nome da branch do banco Neon. A confirmação de projeto e branch no Console continua pendente.
+
+A auditoria confirmou novamente a ausência das colunas `embedding_model` e `embedding_fingerprint` em `public.trechos` e não contou as linhas que receberiam os metadados do UPDATE de `0001`. Nenhuma linha de aplicação foi consultada e nenhuma migration, DDL ou DML foi executada no Neon. A reconciliação real continua bloqueada pelos gates operacionais.
+
 ## Princípios que se firmaram
 
 1. Ground truth antes de código: corpus real e evidência reproduzível acima de memória ou intuição.
