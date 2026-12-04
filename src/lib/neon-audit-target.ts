@@ -37,3 +37,34 @@ export function assertNeonReadOnlyAuditTarget(connectionString: string): string 
 
   return connectionString;
 }
+
+
+export interface NeonAuditEndpointMetadata {
+  compute_endpoint_id: string;
+  pooled: boolean;
+}
+
+/**
+ * Returns only the non-secret compute endpoint identifier and pooling mode.
+ * Deliberately does not return the hostname, connection URL, region, or credentials.
+ */
+export function getNeonAuditEndpointMetadata(
+  connectionString: string
+): NeonAuditEndpointMetadata {
+  const validated = assertNeonReadOnlyAuditTarget(connectionString);
+  const hostname = new URL(validated).hostname.toLowerCase();
+  const endpointLabel = hostname.split(".")[0] ?? "";
+  const pooled = endpointLabel.endsWith("-pooler");
+  const computeEndpointId = pooled
+    ? endpointLabel.slice(0, -"-pooler".length)
+    : endpointLabel;
+
+  if (!/^ep-[a-z0-9-]+$/.test(computeEndpointId)) {
+    throw new Error("Não foi possível extrair o ID do compute endpoint Neon do hostname.");
+  }
+
+  return {
+    compute_endpoint_id: computeEndpointId,
+    pooled,
+  };
+}
