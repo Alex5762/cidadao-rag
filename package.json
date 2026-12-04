@@ -2,7 +2,7 @@
   "name": "cidadao-rag",
   "version": "0.1.0",
   "private": true,
-  "description": "RAG de dados publicos brasileiros com RBAC na recuperacao, citacoes e evals de recall bloqueando merge no CI",
+  "description": "RAG de dados publicos brasileiros com RBAC na recuperacao, embeddings, avaliacao lexical e migrations verificaveis",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
