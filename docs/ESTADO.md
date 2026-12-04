@@ -1,6 +1,6 @@
 # Estado do projeto — Cidadão RAG
 
-> Atualizado em 2026-12-03. Este documento registra o estado observado no código da `main` após o merge da PR #31. Métricas históricas estão identificadas como históricas; não representam uma leitura em tempo real do Neon.
+> Atualizado em 2026-12-04. Este documento registra o estado observado no código da `main` após os merges das PRs #34 e #35. Métricas históricas estão identificadas como históricas; não representam uma leitura em tempo real do Neon.
 
 ## O que é
 
@@ -69,6 +69,9 @@ O diretório `db/migrations/` é a fonte versionada do schema. O runner mantém 
 ### O que foi validado sem tocar no Neon real
 
 - A PR #31 (`test: simulate Neon legacy schema reconciliation`) foi mergeada na `main`.
+- A PR #35 (`feat: identificar compute endpoint Neon sem expor conexão`) foi integrada à `main`; a auditoria passou a registrar somente o compute endpoint ID sanitizado e o indicador `pooled`, sem hostname completo, região, URL ou credenciais.
+- A PR #34 (`fix: fixar histórico e migrations no schema public`) foi integrada à `main`; o runner fixa `search_path` em `public, pg_temp`, referencia explicitamente `public.schema_migrations` e inclui proteção/testes para a colisão com tabela temporária `trechos`.
+- O CI pós-merge da PR #34, run [#47376133290](https://github.com/Alex5762/cidadao-rag/actions/runs/47376133290), terminou com sucesso. `quality` aprovou lint, typecheck, 169 testes e build; `auth-schema` aprovou a comparação Better Auth e os testes do runner/reconciliação em PostgreSQL descartável.
 - O CI executa a reconciliação em PostgreSQL descartável com pgvector, usando fixture sintética de schema legado. O teste cobre aplicação de `0001` e `0002`, preenchimento de metadados de embeddings em registros sintéticos, criação do schema de autenticação, checksums, rollback de migration com falha e idempotência.
 - O job `auth-schema` também compara a migration Better Auth com o schema gerado pelo CLI oficial em banco descartável.
 - Nenhum desses testes aplica DDL ou DML no Neon real.
@@ -92,7 +95,9 @@ A migration `0001_initial_schema.sql` define as colunas `embedding_model` e `emb
 
 A migration `0002_better_auth_schema.sql` cria o schema `auth` e as tabelas Better Auth. Como o histórico de migrations não foi encontrado, não deve ser aplicada cegamente sobre um destino ainda não confirmado.
 
-A correção de identidade do endpoint está na PR #35, ainda não integrada à `main` no registro desta atualização. A execução da auditoria foi feita selecionando essa branch GitHub no workflow manual. A branch GitHub escolhida para o workflow e a branch de banco Neon são conceitos distintos.
+A correção de identidade do endpoint foi integrada à `main` pela PR #35 (merge commit `268698a63a3376bc253f32c0dde9c5773aee2df8`). A auditoria registrada acima foi executada selecionando a branch GitHub `feat/neon-audit-endpoint-identity` no workflow manual, antes da integração. A branch GitHub escolhida para o workflow e a branch de banco Neon são conceitos distintos; o merge não confirmou a identidade da branch do banco.
+
+A PR #34 (`fix: fixar histórico e migrations no schema public`) também foi integrada à `main` (merge commit `8f1f655fdf72486ea3bf3e169df11c348be33181`). O runner fixa o `search_path` em `public, pg_temp`, qualifica o histórico como `public.schema_migrations` e protege a reconciliação contra resolução indevida de uma tabela temporária `trechos`. O CI pós-merge (run [#47376133290](https://github.com/Alex5762/cidadao-rag/actions/runs/47376133290)) concluiu com sucesso: `quality` e `auth-schema` passaram; a validação ocorreu em PostgreSQL descartável, incluindo runner, checksums, idempotência e reconciliação sintética. A Eval #102 também passou na validação da PR antes do merge, mas não foi um workflow pós-merge.
 
 ## Gates para qualquer escrita no Neon
 
