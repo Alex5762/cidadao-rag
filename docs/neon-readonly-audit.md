@@ -60,9 +60,10 @@ Não configure esse segredo com uma URL do usuário proprietário, nem copie os 
 ## Executar
 
 1. Abra **Actions → Neon Read-only Audit**.
-2. Selecione **Run workflow**.
-3. Marque `confirm_read_only` somente depois de conferir que o secret usa a role dedicada.
-4. Consulte o artefato `neon-readonly-schema-audit`.
+2. Clique em **Run workflow**.
+3. No seletor **Branch**, escolha `feat/neon-audit-endpoint-identity` para executar a versão que registra o `compute_endpoint_id` sanitizado. A definição do workflow já existe na branch padrão, então o GitHub permite selecionar essa referência para a execução manual.
+4. Marque `confirm_read_only` somente depois de confirmar que o secret `NEON_AUDIT_DATABASE_URL` usa a role dedicada `cidadao_rag_auditor`.
+5. Consulte o artefato `neon-readonly-schema-audit`; ele deverá conter apenas `endpoint.compute_endpoint_id` e `endpoint.pooled`, sem hostname completo, região ou credenciais.
 
 O workflow não roda em push nem em pull request. O script valida que o hostname pertence ao Neon, rejeita parâmetros que possam redirecionar a conexão e abre uma transação PostgreSQL `BEGIN READ ONLY`. Também interrompe a auditoria se a role tiver memberships herdadas, privilégios de criação, propriedade ou permissões de escrita em tabelas, views, materialized views, foreign tables, sequences ou triggers dos schemas de aplicação.
 
@@ -74,6 +75,10 @@ O workflow não roda em push nem em pull request. O script valida que o hostname
 - Constraints e índices.
 - Extensões instaladas, incluindo pgvector.
 - Histórico `public.schema_migrations`, se existir.
+
+O relatório também registra somente o `compute_endpoint_id` extraído do primeiro rótulo do hostname e um booleano `pooled`. O hostname completo, a região, a URL e as credenciais não são gravados. O sufixo `-pooler` é removido do ID para que conexões diretas e pooladas do mesmo compute tenham a mesma identificação.
+
+Para conferir o destino, abra o projeto no Neon Console, clique em **Connect** e selecione a branch, compute, database e role pretendidos. Compare o `compute_endpoint_id` do artifact com o ID exibido no hostname dessa conexão; confirme também o nome da branch mostrado no modal. O ID do compute, sozinho, não substitui a confirmação do nome do projeto e da branch.
 
 O relatório não consulta linhas de usuários, documentos, sessões, tokens ou embeddings. A auditoria aborta se a role ainda tiver SELECT em qualquer tabela, view, materialized view ou foreign table da aplicação; a única exceção é `public.schema_migrations`, cujo conteúdo contém somente metadados de migrations. Assim, apenas lê o catálogo do PostgreSQL e esse histórico restrito. Também não inclui URL, senha ou outros parâmetros secretos da conexão.
 
