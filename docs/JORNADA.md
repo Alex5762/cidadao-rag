@@ -77,3 +77,29 @@ A auditoria confirmou novamente a ausência das colunas `embedding_model` e `emb
 5. Avaliação mede regressões, mas só bloqueia aquilo que o workflow realmente configura como bloqueante.
 6. Teste sintético comprova o cenário testado; nunca substitui confirmação do destino e plano operacional.
 7. Documentar incerteza é melhor do que declarar uma fase concluída sem evidência.
+
+## Continuação — 2026-12-04: integração do endpoint e endurecimento do runner
+
+As PRs que estavam em validação foram integradas à `main`, mantendo separada a validação automatizada em banco descartável da reconciliação operacional do Neon.
+
+**1. Identidade do endpoint (PR #35).**
+
+A PR #35 foi mergeada no commit `268698a63a3376bc253f32c0dde9c5773aee2df8`. A implementação extrai o compute endpoint ID a partir do hostname validado e registra também se a conexão é poolada, sem expor hostname completo, região, URL ou credenciais. O identificador continua sendo uma evidência auxiliar: não substitui a confirmação do projeto e da branch do banco no Neon Console.
+
+**2. Runner de migrations (PR #34).**
+
+Depois da integração da #35, a branch da #34 foi sincronizada com a `main` e validada novamente. A PR #34 foi então mergeada no commit `8f1f655fdf72486ea3bf3e169df11c348be33181`. A correção fixa o `search_path` em `public, pg_temp`, qualifica a tabela de histórico como `public.schema_migrations` e evita que a reconciliação de metadados alcance uma tabela temporária homônima.
+
+**3. Validação automatizada após a integração.**
+
+- A CI #139 e a Eval #102 passaram na versão sincronizada da PR #34 antes do merge.
+- Após o merge, a CI de `push` na `main`, run [#47376133290](https://github.com/Alex5762/cidadao-rag/actions/runs/47376133290), concluiu com sucesso.
+- O job `quality` aprovou lint, typecheck, 169 testes e build.
+- O job `auth-schema` aprovou a comparação do schema Better Auth e a execução do runner, checksums, idempotência e reconciliação sobre PostgreSQL descartável.
+
+Essas evidências validam o código e os cenários sintéticos cobertos pelo CI. Não comprovam a identidade do destino Neon, não medem o volume de linhas que seriam afetadas pelo UPDATE de `0001` e não autorizam a execução de migrations no banco real.
+
+**4. Estado operacional preservado.**
+
+Nenhuma migration, DDL ou DML foi executada no Neon durante os merges. Permanecem pendentes a confirmação de projeto/branch no Console, a contagem agregada de impacto com credencial apropriada somente leitura, a decisão de baseline/migration forward, backup/rollback e autorização operacional explícita.
+
